@@ -17,13 +17,11 @@
 }
 
 .chat-header-actions .icon-btn.active {
-    color: var(--of-gold,
-            #d4af37);
+    color: var(--of-accent,
+            #0f7657);
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.09);
 }
 
@@ -109,23 +107,19 @@
         0 10px;
 
     border:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.24);
 
     border-radius:
         10px;
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.07);
 
     color:
-        var(--of-gold,
-            #d4af37);
+        var(--of-accent,
+            #0f7657);
 
     font-size:
         0.7rem;
@@ -137,15 +131,11 @@
 
 .ojachat-new-chat:hover:not( :disabled) {
     border-color:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.44);
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.12);
 }
 
@@ -198,29 +188,21 @@
 
 .ojachat-history-item:hover {
     border-color:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.28);
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.045);
 }
 
 .ojachat-history-item.active {
     border-color:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.42);
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.07);
 }
 
@@ -373,8 +355,8 @@
         12px;
 
     color:
-        var(--of-gold,
-            #d4af37);
+        var(--of-accent,
+            #0f7657);
 
     opacity:
         0.85;
@@ -533,8 +515,8 @@
 .ojachat-new-chat:focus-visible,
 .ojachat-history-footer button:focus-visible {
     outline:
-        2px solid var(--of-gold,
-            #d4af37);
+        2px solid var(--of-accent,
+            #0f7657);
 
     outline-offset:
         2px;

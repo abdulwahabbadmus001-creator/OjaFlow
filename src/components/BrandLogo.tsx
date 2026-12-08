@@ -1,4 +1,4 @@
-export const CANONICAL_OJAFLOW_LOGO_SRC = '/ojaflow-of.svg?v=2';
+export const CANONICAL_OJAFLOW_LOGO_SRC = '/ojaflow-of.svg?v=3';
 
 type BrandLogoProps = {
   compact?: boolean;

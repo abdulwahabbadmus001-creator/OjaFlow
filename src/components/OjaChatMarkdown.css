@@ -73,8 +73,8 @@
 :root[data-theme="dark"] .ojachat-markdown h5,
 :root[data-theme="dark"] .ojachat-markdown h6 {
     color:
-        var(--of-gold-light,
-            #f3e5ab);
+        var(--of-accent-soft,
+            #d1fae5);
 }
 
 .ojachat-markdown h1 {
@@ -112,8 +112,8 @@
 
 :root[data-theme="dark"] .ojachat-markdown strong {
     color:
-        var(--of-gold-light,
-            #f3e5ab);
+        var(--of-accent-soft,
+            #d1fae5);
 }
 
 .ojachat-markdown em {
@@ -132,17 +132,15 @@
     display: inline;
 
     color:
-        var(--of-gold,
-            #d4af37);
+        var(--of-accent,
+            #0f7657);
 
     font-weight: 700;
 
     text-decoration: underline;
 
     text-decoration-color:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.65);
 
     text-decoration-thickness:
@@ -165,8 +163,8 @@
 .ojachat-markdown a:hover,
 .ojachat-markdown .ojachat-link:hover {
     color:
-        var(--of-gold-light,
-            #f3e5ab);
+        var(--of-accent-soft,
+            #d1fae5);
 
     text-decoration-color:
         currentColor;
@@ -175,8 +173,8 @@
 .ojachat-markdown a:focus-visible,
 .ojachat-markdown .ojachat-link:focus-visible {
     outline:
-        2px solid var(--of-gold,
-            #d4af37);
+        2px solid var(--of-accent,
+            #0f7657);
 
     outline-offset: 3px;
 
@@ -205,8 +203,8 @@
 
 .ojachat-markdown li::marker {
     color:
-        var(--of-gold,
-            #d4af37);
+        var(--of-accent,
+            #0f7657);
 }
 
 .ojachat-markdown li>p {
@@ -234,16 +232,14 @@
         0.65rem 0.85rem;
 
     border-left:
-        3px solid var(--of-gold,
-            #d4af37);
+        3px solid var(--of-accent,
+            #0f7657);
 
     border-radius:
         0 10px 10px 0;
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.06);
 
     color:
@@ -299,8 +295,8 @@
             0.16);
 
     color:
-        var(--of-gold-light,
-            #f3e5ab);
+        var(--of-accent-soft,
+            #d1fae5);
 }
 
 /* ==========================================================
@@ -320,9 +316,7 @@
         0.9rem;
 
     border:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.14);
 
     border-radius:
@@ -366,9 +360,7 @@
     border: 0;
 
     border-top:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.18);
 }
 
@@ -398,9 +390,7 @@
 
 .ojachat-markdown thead {
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.07);
 }
 
@@ -410,9 +400,7 @@
         0.55rem 0.65rem;
 
     border:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.15);
 
     text-align: left;
@@ -430,8 +418,8 @@
 
 :root[data-theme="dark"] .ojachat-markdown th {
     color:
-        var(--of-gold-light,
-            #f3e5ab);
+        var(--of-accent-soft,
+            #d1fae5);
 }
 
 /* ==========================================================
@@ -453,8 +441,8 @@
         0.45rem;
 
     accent-color:
-        var(--of-gold,
-            #d4af37);
+        var(--of-accent,
+            #0f7657);
 }
 
 /* ==========================================================
@@ -471,9 +459,7 @@
         0.75rem 0;
 
     border:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.16);
 
     border-radius:

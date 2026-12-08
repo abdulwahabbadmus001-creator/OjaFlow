@@ -1446,7 +1446,7 @@ function AboutScreen({ onBack }: { onBack: () => void }) {
     <SimpleScreen title={tr('About OjaFlow')} subtitle={tr('Business clarity for everyday trade.')} onBack={onBack}>
       <div className="about-hero">
         <img
-          src="/ojaflow-of.svg?v=2"
+          src="/ojaflow-of.svg?v=3"
           alt="OjaFlow"
           className="brand-logo brand-logo-giant"
         />

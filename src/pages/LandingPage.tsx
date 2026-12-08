@@ -105,7 +105,7 @@ function ProductPreview({ active }: { active: PreviewTab }) {
       </div>
       <div className="landing-preview-body">
         <aside className="landing-preview-sidebar" aria-label="Sample navigation">
-          <div className="landing-preview-brand"><img src="/ojaflow-of.svg?v=2" alt="" aria-hidden="true" width={21} height={21} /><strong>OjaFlow</strong></div>
+          <div className="landing-preview-brand"><img src="/ojaflow-of.svg?v=3" alt="" aria-hidden="true" width={21} height={21} /><strong>OjaFlow</strong></div>
           {previewTabs.map(({ label, icon: Icon }) => (
             <div className={label === active ? 'landing-preview-nav active' : 'landing-preview-nav'} key={label}>
               <Icon size={15} aria-hidden="true" />{label}

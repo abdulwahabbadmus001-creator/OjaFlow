@@ -119,8 +119,8 @@ export async function shareOrDownloadSaleReceiptImage(
   ctx.fillStyle = '#065f46';
   ctx.fill();
 
-  // Gold accent bar
-  ctx.fillStyle = '#d4af37';
+  // Green accent bar
+  ctx.fillStyle = '#0f7657';
   ctx.fillRect(40, 244, 720, 6);
 
   const textStartX = logoImg ? 184 : 84;
@@ -135,7 +135,7 @@ export async function shareOrDownloadSaleReceiptImage(
   }
 
   // Brand badge & title
-  ctx.fillStyle = '#d4af37';
+  ctx.fillStyle = '#0f7657';
   ctx.font = 'bold 20px Inter, system-ui, sans-serif';
   ctx.fillText('OFFICIAL PAYMENT RECEIPT', textStartX, 96);
 
@@ -258,13 +258,13 @@ export async function shareOrDownloadDebtReminderImage(
   ctx.fill();
 
   drawRoundedRect(ctx, 40, 40, 720, 200, 28);
-  ctx.fillStyle = '#7c2d12';
+  ctx.fillStyle = '#065f46';
   ctx.fill();
 
-  ctx.fillStyle = '#f59e0b';
+  ctx.fillStyle = '#0f7657';
   ctx.fillRect(40, 234, 720, 6);
 
-  ctx.fillStyle = '#fde68a';
+  ctx.fillStyle = '#d1fae5';
   ctx.font = 'bold 20px Inter, system-ui, sans-serif';
   ctx.fillText('FRIENDLY BALANCE REMINDER', 84, 94);
 
@@ -272,7 +272,7 @@ export async function shareOrDownloadDebtReminderImage(
   ctx.font = 'bold 36px Inter, system-ui, sans-serif';
   ctx.fillText(business.businessName.slice(0, 32), 84, 146);
 
-  ctx.fillStyle = '#fed7aa';
+  ctx.fillStyle = '#d1fae5';
   ctx.font = '500 20px Inter, system-ui, sans-serif';
   ctx.fillText(`Tel: ${business.phone || 'N/A'}`, 84, 188);
 
@@ -300,14 +300,14 @@ export async function shareOrDownloadDebtReminderImage(
   );
 
   drawRoundedRect(ctx, 76, 555, 648, 130, 18);
-  ctx.fillStyle = '#fffbeb';
+  ctx.fillStyle = '#effaf4';
   ctx.fill();
 
-  ctx.fillStyle = '#92400e';
+  ctx.fillStyle = '#063326';
   ctx.font = 'bold 22px Inter, system-ui, sans-serif';
   ctx.fillText('OUTSTANDING BALANCE DUE', 106, 630);
 
-  ctx.fillStyle = '#b45309';
+  ctx.fillStyle = '#075338';
   ctx.font = 'bold 38px Inter, system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(money(remaining), 694, 634);

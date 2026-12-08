@@ -317,7 +317,7 @@
   --landing-muted: #9fb0a6;
   --landing-green: #22a06b;
   --landing-green-dark: #0f7657;
-  --landing-line: rgba(212, 175, 55, 0.18);
+  --landing-line: rgba(15, 118, 87, 0.18);
   --landing-soft: #0c1712;
   --landing-white: #111f19;
   color: var(--landing-ink);
