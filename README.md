@@ -15,19 +15,24 @@
 
 ## 🚀 About OjaFlow
 
-**OjaFlow** is a production-grade, offline-first Progressive Web App (PWA) built specifically to solve daily operational challenges for market traders, micro-merchants, and SMEs across Africa. It eliminates the friction of traditional paper ledger books by providing lightning-fast sales logging, inventory control, debt tracking, and voice-enabled AI assistance—all secured behind a robust 4-digit PIN system.
+**OjaFlow** is an installable, mobile-first business management app for market traders, micro-merchants, and SMEs. It brings sales, expenses, inventory, customer debts, tax guidance, business intelligence, and multi-store operations together, with AI-assisted, manual, and speech-to-text ways to record everyday activity.
 
 ---
 
 ## ✨ Key Features & Capabilities
 
-- 🔐 **Secure 4-Digit PIN Authentication:** Fast, lightweight mobile-first auth secured with 12-round Bcrypt hashing and local recovery questions in multiple languages (Pidgin, Yorùbá, Hausa, Igbo, English).
-- 🎙️ **Speech-to-Text Voice-to-Form Integration:** Built for busy market days where typing is hard—traders can speak naturally to record sales, check inventory, or chat with OjaChat in their preferred language.
-- 📦 **Ticking Low-Stock Alarms:** Real-time visual alerts and blinking red notification badges whenever inventory items run low or hit zero stock.
-- 💬 **OjaChat AI Assistant:** Interactive business assistant with auto-hiding suggestion chips that provide instant profit calculations, stock insights, and business tips.
-- 🔒 **Private Admin Dashboard:** Hidden, highly secure administrator suite protected via environment variables (`ADMIN_EMAIL` & `ADMIN_PASSWORD`) to manage user accounts, unlock locked profiles, and review help & support tickets.
-- ⚡ **Real-Time Support & Notifications:** Traders can submit help requests directly from the app, and admin replies appear instantly as notification banners on their personal screens.
-- 📱 **Installable PWA & Offline Support:** Works seamlessly as a native mobile app installed straight from the browser, with offline queueing for fluctuating market network conditions.
+- 🧾 **AI-Assisted Record Entry:** Describe a sale, expense, stock purchase/restock/adjustment, or debt payment in plain language. Review and edit the prepared details before saving; AI parsing requires an internet connection.
+- ✍️ **Manual and Speech-to-Text Entry:** Enter records with standard forms or use voice input and form-filling assistance where the browser supports speech recognition. Voice input is available across sales, expenses, inventory, and debt workflows.
+- 📊 **Sales, Expenses, Stock, and Debt Tracking:** Keep day-to-day transactions and inventory together, review low-stock and expiry alerts, and track customer balances and payments.
+- 📈 **Business Intelligence (BI):** Explore business summaries over selectable time periods, including sales, expenses, cash received, outstanding debts, and inventory value. Compare performance across stores.
+- 🧮 **Tax Guidance and Estimation:** Review tax guidance and threshold checks, use the rule-based estimate tools, and save estimates with their rule version and assumptions. AI explanations are informational and non-authoritative.
+- 🏬 **Multi-Store Management:** Create and manage stores, switch between branches or use a consolidated view, compare branch performance, and assign store managers with permissions.
+- 🕵️ **Auditor Workspace:** Invite auditors with scoped access to the business or selected stores, control export permissions, and review access activity.
+- 💬 **OjaChat Assistant:** Ask business questions and get help with calculations, records, stock, and general business insights.
+- 🔐 **Account Security and Recovery:** Sign in with a 4-digit PIN and use security-question recovery. The interface supports English, Nigerian Pidgin, Yorùbá, Hausa, and Igbo.
+- 🛟 **Support and Administration:** Submit support requests in the app; administrators can manage accounts and respond to support tickets.
+- 📱 **Installable PWA and Offline Access:** Add OjaFlow to a mobile home screen for an app-like experience. Available records remain accessible on the device and sync when a connection is available.
+- 🎨 **Consistent App Icon:** The supplied OjaFlow SVG is used for the browser/app icon and PWA icon. Matching 192px, 512px, and Apple touch PNG fallbacks are generated from that SVG for mobile platforms that require raster icons.
 
 ---
 
