@@ -9,10 +9,12 @@ export const languageOptions: Array<{ value: LanguagePreference; label: string; 
 ];
 
 const semantic: Record<string, string> = {
-  'nav.home': 'Overview',
+  'nav.home': 'Dashboard',
   'nav.sales': 'Sales',
-  'nav.inventory': 'Inventory',
+  'nav.expenses': 'Expenses',
+  'nav.inventory': 'Stock',
   'nav.debts': 'Debts',
+  'nav.tax': 'Tax & BI',
   'nav.settings': 'Settings',
   'greeting.morning': 'Good morning',
   'greeting.afternoon': 'Good afternoon',

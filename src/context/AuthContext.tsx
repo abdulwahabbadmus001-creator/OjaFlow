@@ -18,6 +18,7 @@ import {
   rememberCsrf,
   rememberSessionToken,
   SESSION_TOKEN_KEY,
+  syncTokensFromStorage,
   type RemoteStoreSnapshot
 } from '../lib/api';
 import {
@@ -259,8 +260,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         event.key === CSRF_KEY ||
         event.key === null
       ) {
+        syncTokensFromStorage();
         const snapshot = loadAuthSession();
         if (snapshot?.profile?.uid) {
+          if (snapshot.accessToken) {
+            rememberSessionToken(snapshot.accessToken);
+          }
+          if (snapshot.csrfToken) {
+            rememberCsrf(snapshot.csrfToken);
+          }
           setSession(snapshot.profile);
           setBusiness(snapshot.business);
           setToken(
@@ -269,6 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               `local:${snapshot.profile.uid}`
           );
         } else {
+          clearCsrf();
           setSession(null);
           setBusiness(null);
           setToken(null);

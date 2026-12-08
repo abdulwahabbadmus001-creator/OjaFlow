@@ -12,10 +12,15 @@ from .modules.proof.service import ProofError
 from .routers import (
     account,
     admin,
+    ai_records,
+    auditors,
     auth,
     chat,
+    media,
     store,
+    stores,
     support,
+    tax,
 )
 
 
@@ -198,6 +203,31 @@ app.include_router(
 
 app.include_router(
     proof_router,
+    prefix="/api",
+)
+
+app.include_router(
+    media.router,
+    prefix="/api",
+)
+
+app.include_router(
+    ai_records.router,
+    prefix="/api",
+)
+
+app.include_router(
+    tax.router,
+    prefix="/api",
+)
+
+app.include_router(
+    stores.router,
+    prefix="/api",
+)
+
+app.include_router(
+    auditors.router,
     prefix="/api",
 )
 

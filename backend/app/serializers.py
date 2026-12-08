@@ -62,6 +62,11 @@ def user_profile(user: User) -> dict:
         "preferredLanguage": (user.preferred_language),
         "onboardingCompleted": (user.onboarding_completed),
         "businessProfileCompleted": (user.business_profile_completed),
+        "gettingStartedSeenAt": (
+            user.getting_started_seen_at.isoformat()
+            if user.getting_started_seen_at
+            else None
+        ),
         "securityQuestion": (user.security_question or ""),
     }
 
@@ -76,6 +81,7 @@ def business_profile(business: Business | None) -> dict | None:
         "phone": business.phone,
         "address": business.address,
         "currency": business.currency,
+        "logoUrl": (business.logo_url or ""),
     }
 
 

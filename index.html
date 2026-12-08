@@ -135,20 +135,12 @@
     }
 
     .instant-monogram {
-      position: relative;
       width: 39px;
       height: 39px;
       border-radius: 12px;
-      background: linear-gradient(145deg, rgba(212, 175, 55, 0.14), rgba(170, 124, 17, 0.04));
-      border: 1px solid rgba(212, 175, 55, 0.34);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-family: Georgia, serif;
-      font-weight: 700;
-      color: var(--shell-gold);
-      font-size: 1.05rem;
-      letter-spacing: -0.04em;
+      display: block;
+      object-fit: contain;
+      flex: 0 0 39px;
     }
 
     .instant-brand-copy {
@@ -264,7 +256,7 @@
       <header class="instant-topbar">
         <div class="instant-topbar-inner">
           <div class="instant-brand">
-            <span class="instant-monogram" aria-hidden="true">OF</span>
+            <img src="/ojaflow-of.svg?v=2" alt="" aria-hidden="true" width="39" height="39" class="instant-monogram" />
             <span class="instant-brand-copy">
               <strong>OjaFlow</strong>
               <small>Business Command Centre</small>

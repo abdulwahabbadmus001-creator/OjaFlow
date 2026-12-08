@@ -2,13 +2,16 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import type {
   AppSection,
   BusinessProfile,
+  BusinessStore,
   Customer,
   Debt,
   Expense,
+  InventoryPreferences,
   Invoice,
   Product,
   Sale,
   StoreData,
+  StoreSelection,
   SyncStatus,
   ThemePreference,
   UserProfile
@@ -28,6 +31,9 @@ export const ExpensesRoute = lazy(() => import('./pages/ExpensesPage'));
 export const CustomersRoute = lazy(() => import('./pages/CustomersPage'));
 export const InvoicesRoute = lazy(() => import('./pages/InvoicesPage'));
 export const DebtsRoute = lazy(() => import('./pages/DebtsPage'));
+export const TaxGuidanceRoute = lazy(() => import('./pages/TaxGuidancePage'));
+export const StoresRoute = lazy(() => import('./pages/StoresPage'));
+export const AuditorsRoute = lazy(() => import('./pages/AuditorsPage'));
 export const SettingsRoute = lazy(() => import('./pages/SettingsPage'));
 
 // Lazy-loaded onboarding, auth, admin & modal views
@@ -54,6 +60,9 @@ const routePreloaders: Record<RoutePreloadTarget, () => Promise<unknown>> = {
   customers: () => import('./pages/CustomersPage'),
   invoices: () => import('./pages/InvoicesPage'),
   debts: () => import('./pages/DebtsPage'),
+  tax: () => import('./pages/TaxGuidancePage'),
+  stores: () => import('./pages/StoresPage'),
+  auditors: () => import('./pages/AuditorsPage'),
   more: () => import('./pages/SettingsPage'),
   chat: () => import('./components/OjaChat'),
   quick: () => import('./components/QuickAction')
@@ -72,10 +81,22 @@ export function sectionToHash(section: AppSection): string {
       return '#/dashboard';
     case 'sales':
       return '#/sales';
+    case 'expenses':
+      return '#/expenses';
     case 'inventory':
       return '#/stock';
     case 'debts':
       return '#/debts';
+    case 'customers':
+      return '#/customers';
+    case 'invoices':
+      return '#/invoices';
+    case 'tax':
+      return '#/tax';
+    case 'stores':
+      return '#/stores';
+    case 'auditors':
+      return '#/auditors';
     case 'more':
       return '#/settings';
     default:
@@ -103,22 +124,24 @@ export function resolveInitialSection(): AppSection {
     case 'home':
       return 'home';
     case 'sales':
-      sessionStorage.setItem('ojaflow:sales-tab', 'sales');
       return 'sales';
     case 'expenses':
-      sessionStorage.setItem('ojaflow:sales-tab', 'expenses');
-      return 'sales';
+      return 'expenses';
     case 'customers':
-      sessionStorage.setItem('ojaflow:sales-tab', 'customers');
-      return 'sales';
+      return 'customers';
     case 'invoices':
-      sessionStorage.setItem('ojaflow:sales-tab', 'invoices');
-      return 'sales';
+      return 'invoices';
     case 'stock':
     case 'inventory':
       return 'inventory';
     case 'debts':
       return 'debts';
+    case 'tax':
+      return 'tax';
+    case 'stores':
+      return 'stores';
+    case 'auditors':
+      return 'auditors';
     case 'settings':
     case 'more':
       return 'more';
@@ -199,8 +222,16 @@ export interface AppRouterProps {
   profile: UserProfile;
   business: BusinessProfile;
   data: StoreData;
+  allStoresData: StoreData;
+  stores: BusinessStore[];
+  defaultStoreId: string;
+  activeStoreId: StoreSelection;
+  onSelectStore: (next: StoreSelection) => void;
+  onRefreshStores: () => Promise<void>;
+  onOpenQuick?: () => void;
   actions: {
     addProduct: (item: Product) => void;
+    updateProduct: (item: Product) => void;
     addSale: (item: Sale) => void;
     addExpense: (item: Expense) => void;
     addDebt: (item: Debt) => void;
@@ -215,6 +246,8 @@ export interface AppRouterProps {
   };
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  inventoryPrefs: InventoryPreferences;
+  onInventoryPrefsChange: (prefs: InventoryPreferences) => void;
   syncStatus: SyncStatus;
   lastSync: string | null;
   onProfileChange: (next: UserProfile) => void;
@@ -229,9 +262,18 @@ export function AppRouter({
   profile,
   business,
   data,
+  allStoresData,
+  stores,
+  defaultStoreId,
+  activeStoreId,
+  onSelectStore,
+  onRefreshStores,
+  onOpenQuick,
   actions,
   theme,
   setTheme,
+  inventoryPrefs,
+  onInventoryPrefsChange,
   syncStatus,
   lastSync,
   onProfileChange,
@@ -246,45 +288,117 @@ export function AppRouter({
           profile={profile}
           business={business}
           data={data}
-          onOpenSales={() => {
-            sessionStorage.setItem('ojaflow:sales-tab', 'sales');
-            setSection('sales');
-          }}
+          allStoresData={allStoresData}
+          stores={stores}
+          defaultStoreId={defaultStoreId}
+          activeStoreId={activeStoreId}
+          inventoryPrefs={inventoryPrefs}
+          onProfileChange={onProfileChange}
+          onSelectStore={onSelectStore}
+          onOpenStores={() => setSection('stores')}
+          onOpenSales={() => setSection('sales')}
           onOpenInventory={() => setSection('inventory')}
           onOpenDebts={() => setSection('debts')}
-          onOpenCustomers={() => {
-            sessionStorage.setItem('ojaflow:sales-tab', 'customers');
-            setSection('sales');
-          }}
+          onOpenTax={() => setSection('tax')}
+          onOpenQuick={onOpenQuick}
+          onOpenCustomers={() => setSection('customers')}
         />
       )}
 
       {section === 'sales' && (
         <SalesRoute
+          key={`sales-${activeStoreId}`}
           data={data}
           business={business}
           preferredLanguage={profile.preferredLanguage}
           addSale={actions.addSale}
+        />
+      )}
+
+      {section === 'expenses' && (
+        <ExpensesRoute
+          key={`expenses-${activeStoreId}`}
+          data={data}
+          business={business}
+          preferredLanguage={profile.preferredLanguage}
           addExpense={actions.addExpense}
+        />
+      )}
+
+      {section === 'customers' && (
+        <CustomersRoute
+          key={`customers-${activeStoreId}`}
+          data={data}
+          business={business}
+          language={profile.preferredLanguage}
           addCustomer={actions.addCustomer}
           updateCustomer={actions.updateCustomer}
+          onInvoice={customer => {
+            sessionStorage.setItem('ojaflow:invoice-customer', customer.id);
+            setSection('invoices');
+          }}
+        />
+      )}
+
+      {section === 'invoices' && (
+        <InvoicesRoute
+          key={`invoices-${activeStoreId}`}
+          data={data}
+          business={business}
+          language={profile.preferredLanguage}
           addInvoice={actions.addInvoice}
-          updateInvoice={actions.updateInvoice}
+          onUpdate={actions.updateInvoice}
         />
       )}
 
       {section === 'inventory' && (
-        <StockRoute data={data} addProduct={actions.addProduct} />
+        <StockRoute
+          key={`inventory-${activeStoreId}`}
+          data={data}
+          business={business}
+          preferredLanguage={profile.preferredLanguage}
+          inventoryPrefs={inventoryPrefs}
+          addProduct={actions.addProduct}
+          updateProduct={actions.updateProduct}
+        />
       )}
 
       {section === 'debts' && (
         <DebtsRoute
+          key={`debts-${activeStoreId}`}
           data={data}
           business={business}
+          preferredLanguage={profile.preferredLanguage}
           addDebt={actions.addDebt}
           updateDebtPaid={actions.updateDebtPaid}
         />
       )}
+
+      {section === 'tax' && (
+        <TaxGuidanceRoute
+          profile={profile}
+          business={business}
+          data={data}
+          allStoresData={allStoresData}
+        />
+      )}
+
+      {section === 'stores' && (
+        <StoresRoute
+          stores={stores}
+          defaultStoreId={defaultStoreId}
+          activeStoreId={activeStoreId}
+          allStoresData={allStoresData}
+          inventoryPrefs={inventoryPrefs}
+          onSelectStore={next => {
+            onSelectStore(next);
+            setSection('home');
+          }}
+          onRefreshStores={onRefreshStores}
+        />
+      )}
+
+      {section === 'auditors' && <AuditorsRoute stores={stores} />}
 
       {section === 'more' && (
         <SettingsRoute
@@ -298,6 +412,8 @@ export function AppRouter({
           onDelete={onDelete}
           theme={theme}
           setTheme={setTheme}
+          inventoryPrefs={inventoryPrefs}
+          onInventoryPrefsChange={onInventoryPrefsChange}
           syncStatus={syncStatus}
           lastSync={lastSync}
           onSyncNow={actions.syncNow}

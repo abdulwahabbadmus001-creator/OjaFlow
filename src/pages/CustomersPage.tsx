@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FileText, MessageCircle, Pencil, Phone, Plus, Search } from 'lucide-react';
 import type {
   BusinessProfile,
@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { money, todayISO, uid } from '../lib/format';
 import Modal from '../components/Modal';
+import { QUICK_MODAL_EVENT, QUICK_MODAL_STORAGE_KEY } from '../components/QuickAction';
 import {
   customerFollowUpMessage,
   customerMetrics,
@@ -228,6 +229,19 @@ export default function CustomersPage({
   const [internalQuery, setInternalQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
+
+  useEffect(() => {
+    if (embedded) return;
+    const consume = () => {
+      if (sessionStorage.getItem(QUICK_MODAL_STORAGE_KEY) === 'customer') {
+        sessionStorage.removeItem(QUICK_MODAL_STORAGE_KEY);
+        setAdding(true);
+      }
+    };
+    consume();
+    window.addEventListener(QUICK_MODAL_EVENT, consume);
+    return () => window.removeEventListener(QUICK_MODAL_EVENT, consume);
+  }, [embedded]);
 
   if (embedded) {
     return (

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type {
   AppSection,
   BusinessProfile,
+  InventoryPreferences,
   ThemePreference,
   UserProfile
 } from './types';
@@ -31,6 +32,11 @@ import {
   saveThemePreference,
   THEME_KEY
 } from './lib/theme';
+import {
+  defaultInventoryPreferences,
+  loadInventoryPreferences,
+  saveInventoryPreferences
+} from './lib/storage';
 
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 
@@ -114,6 +120,24 @@ function AppContent() {
 
   const uid = session?.uid || '';
   const store = useStore(uid);
+  const [inventoryPrefs, setInventoryPrefs] = useState<InventoryPreferences>(() =>
+    uid ? loadInventoryPreferences(uid) : { ...defaultInventoryPreferences }
+  );
+
+  useEffect(() => {
+    setInventoryPrefs(
+      uid ? loadInventoryPreferences(uid) : { ...defaultInventoryPreferences }
+    );
+  }, [uid]);
+
+  const handleInventoryPrefsChange = useCallback(
+    (next: InventoryPreferences) => {
+      const saved = saveInventoryPreferences(uid, next);
+      setInventoryPrefs(saved);
+    },
+    [uid]
+  );
+
   const [legalPage, setLegalPage] = useState<
     'terms' | 'privacy' | 'faq' | null
   >(null);
@@ -280,6 +304,9 @@ function AppContent() {
             setSection={setSection}
             profile={shell.profile}
             business={shell.business}
+            stores={store.stores}
+            activeStoreId={store.activeStoreId}
+            onSelectStore={store.setActiveStoreId}
             syncStatus={store.syncStatus}
             pendingOfflineCount={store.pendingOfflineCount}
             syncToast={store.syncToast}
@@ -293,6 +320,13 @@ function AppContent() {
               profile={shell.profile}
               business={shell.business}
               data={store.data}
+              allStoresData={store.allStoresData}
+              stores={store.stores}
+              defaultStoreId={store.defaultStoreId}
+              activeStoreId={store.activeStoreId}
+              onSelectStore={store.setActiveStoreId}
+              onRefreshStores={store.refreshStores}
+              onOpenQuick={() => setQuick(true)}
               actions={{
                 ...store.actions,
                 setBusiness: nextBusiness => {
@@ -302,6 +336,8 @@ function AppContent() {
               }}
               theme={theme}
               setTheme={setTheme}
+              inventoryPrefs={inventoryPrefs}
+              onInventoryPrefsChange={handleInventoryPrefsChange}
               syncStatus={store.syncStatus}
               lastSync={store.lastSync}
               onProfileChange={next => {

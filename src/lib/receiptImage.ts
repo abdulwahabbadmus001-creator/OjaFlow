@@ -1,5 +1,36 @@
 import type { BusinessProfile, Debt, Sale } from '../types';
+import { getSessionToken } from './api';
+import { resolveDocumentBranding } from './documents';
 import { money } from './format';
+
+async function loadLogoBitmap(
+  logoUrl?: string
+): Promise<HTMLImageElement | null> {
+  if (!logoUrl) return null;
+  try {
+    const token = getSessionToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const resp = await fetch(logoUrl, { credentials: 'include', headers });
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      return await new Promise<HTMLImageElement | null>(resolve => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = objectUrl;
+      });
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    }
+  } catch {
+    return null;
+  }
+}
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -65,6 +96,9 @@ export async function shareOrDownloadSaleReceiptImage(
   business: BusinessProfile,
   sale: Sale
 ): Promise<void> {
+  const branding = resolveDocumentBranding(business, sale.brandingSnapshot);
+  const logoImg = await loadLogoBitmap(branding.logoUrl);
+
   const canvas = document.createElement('canvas');
   canvas.width = 800;
   canvas.height = 980;
@@ -89,20 +123,31 @@ export async function shareOrDownloadSaleReceiptImage(
   ctx.fillStyle = '#d4af37';
   ctx.fillRect(40, 244, 720, 6);
 
+  const textStartX = logoImg ? 184 : 84;
+  if (logoImg) {
+    ctx.save();
+    drawRoundedRect(ctx, 84, 86, 80, 80, 16);
+    ctx.clip();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(84, 86, 80, 80);
+    ctx.drawImage(logoImg, 84, 86, 80, 80);
+    ctx.restore();
+  }
+
   // Brand badge & title
   ctx.fillStyle = '#d4af37';
   ctx.font = 'bold 20px Inter, system-ui, sans-serif';
-  ctx.fillText('OFFICIAL PAYMENT RECEIPT', 84, 96);
+  ctx.fillText('OFFICIAL PAYMENT RECEIPT', textStartX, 96);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 38px Inter, system-ui, sans-serif';
-  ctx.fillText(business.businessName.slice(0, 32), 84, 150);
+  ctx.fillText(branding.businessName.slice(0, 26), textStartX, 150);
 
   ctx.fillStyle = '#d1fae5';
   ctx.font = '500 20px Inter, system-ui, sans-serif';
   ctx.fillText(
-    `${business.category}  •  Tel: ${business.phone || 'N/A'}`,
-    84,
+    `${branding.category}  •  Tel: ${branding.phone || 'N/A'}`,
+    textStartX,
     195
   );
 
@@ -189,8 +234,8 @@ export async function shareOrDownloadSaleReceiptImage(
   await shareOrDownloadCanvas(
     canvas,
     `${refCode}.png`,
-    `${business.businessName} Receipt (${refCode})`,
-    `Receipt ${refCode} from ${business.businessName}: ${sale.quantity} × ${sale.itemName} = ${money(sale.total)}`
+    `${branding.businessName} Receipt (${refCode})`,
+    `Receipt ${refCode} from ${branding.businessName}: ${sale.quantity} × ${sale.itemName} = ${money(sale.total)}`
   );
 }
 

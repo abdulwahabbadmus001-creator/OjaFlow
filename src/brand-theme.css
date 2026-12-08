@@ -207,54 +207,22 @@ h3 {
 
     flex: 0 0 46px;
 
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 
-    border-radius: 15px;
-
-    background:
-        linear-gradient(145deg,
-            rgba(212, 175, 55, 0.12),
-            rgba(170, 124, 17, 0.03));
-
-    border:
-        1px solid rgba(212, 175, 55, 0.32);
+    border-radius: 14px;
+    overflow: hidden;
 
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 9px 28px rgba(0, 0, 0, 0.22);
+        0 9px 24px rgba(3, 8, 6, 0.16);
 }
 
-.of-letter-o,
-.of-letter-f {
-    position: absolute;
-
-    font-family:
-        "Cormorant Garamond",
-        Georgia,
-        serif;
-
-    font-weight: 700;
-
-    line-height: 1;
-
-    background: var(--of-gold-gradient);
-
-    -webkit-background-clip: text;
-    background-clip: text;
-
-    color: transparent;
-}
-
-.of-letter-o {
-    left: 8px;
-    top: 6px;
-    font-size: 33px;
-}
-
-.of-letter-f {
-    right: 8px;
-    top: 11px;
-    font-size: 27px;
+.of-logo-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
 .of-brand-copy {
@@ -288,18 +256,6 @@ h3 {
     height: 39px;
     flex-basis: 39px;
     border-radius: 12px;
-}
-
-.of-brand.compact .of-letter-o {
-    font-size: 28px;
-    left: 7px;
-    top: 5px;
-}
-
-.of-brand.compact .of-letter-f {
-    font-size: 23px;
-    right: 7px;
-    top: 9px;
 }
 
 .of-brand.compact .of-brand-copy strong {

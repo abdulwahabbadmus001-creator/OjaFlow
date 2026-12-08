@@ -48,6 +48,11 @@ def ensure_ojatag_schema(engine: Engine) -> None:
         return
 
     columns = {column["name"] for column in inspector.get_columns("users")}
+    business_columns = (
+        {column["name"] for column in inspector.get_columns("businesses")}
+        if "businesses" in table_names
+        else set()
+    )
     ticket_columns = (
         {column["name"] for column in inspector.get_columns("support_tickets")}
         if "support_tickets" in table_names
@@ -90,6 +95,25 @@ def ensure_ojatag_schema(engine: Engine) -> None:
         if "recovery_locked_until_epoch" not in columns:
             connection.execute(
                 text("ALTER TABLE users ADD COLUMN recovery_locked_until_epoch INTEGER")
+            )
+
+        if "getting_started_seen_at" not in columns:
+            connection.execute(
+                text("ALTER TABLE users ADD COLUMN getting_started_seen_at TIMESTAMP")
+            )
+            # One-time backfill: mark all pre-existing accounts as having already seen
+            # Getting Started so existing traders are never shown onboarding again.
+            connection.execute(
+                text(
+                    "UPDATE users "
+                    "SET getting_started_seen_at = COALESCE(updated_at, created_at, CURRENT_TIMESTAMP) "
+                    "WHERE getting_started_seen_at IS NULL"
+                )
+            )
+
+        if "businesses" in table_names and "logo_url" not in business_columns:
+            connection.execute(
+                text("ALTER TABLE businesses ADD COLUMN logo_url VARCHAR(255)")
             )
 
         existing = {

@@ -1,22 +1,35 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BellRing,
+  CalendarClock,
   CheckCircle2,
   Circle,
   CircleAlert,
   HandCoins,
   Package,
+  Plus,
   ReceiptText,
   Sparkles,
   TrendingDown,
   TrendingUp,
-  UserPlus
+  UserPlus,
+  X
 } from 'lucide-react';
-import type { BusinessProfile, StoreData, UserProfile } from '../types';
+import type {
+  BusinessProfile,
+  BusinessStore,
+  InventoryPreferences,
+  StoreData,
+  StoreSelection,
+  UserProfile
+} from '../types';
+import { api } from '../lib/api';
 import { money } from '../lib/format';
+import { getExpiryStatus, partitionInventoryAlerts } from '../lib/inventory';
 import { businessSnapshot } from '../lib/localChat';
 import { t } from '../lib/language';
+import { computeMultiStoreComparison } from '../lib/stores';
 import RouteFallback from '../components/RouteFallback';
 
 const BusinessTrendChart = lazy(
@@ -27,22 +40,72 @@ export default function Dashboard({
   profile,
   business,
   data,
+  allStoresData,
+  stores = [],
+  defaultStoreId = '',
+  activeStoreId = 'all',
+  inventoryPrefs,
+  onProfileChange,
+  onSelectStore,
+  onOpenStores,
   onOpenSales,
   onOpenInventory,
   onOpenDebts,
+  onOpenTax,
+  onOpenQuick,
   onOpenCustomers
 }: {
   profile: UserProfile;
   business: BusinessProfile;
   data: StoreData;
+  allStoresData?: StoreData;
+  stores?: BusinessStore[];
+  defaultStoreId?: string;
+  activeStoreId?: StoreSelection;
+  inventoryPrefs?: InventoryPreferences;
+  onProfileChange?: (next: UserProfile) => void;
+  onSelectStore?: (next: StoreSelection) => void;
+  onOpenStores?: () => void;
   onOpenSales?: () => void;
   onOpenInventory?: () => void;
   onOpenDebts?: () => void;
+  onOpenTax?: () => void;
+  onOpenQuick?: () => void;
   onOpenCustomers?: () => void;
 }) {
-  const checklistStorageKey = `ojaflow:${profile.uid}:onboarding-checklist-dismissed`;
-  const checklistDismissed =
-    localStorage.getItem(checklistStorageKey) === 'true';
+  const [firstVisitActive, setFirstVisitActive] = useState(
+    () => profile.gettingStartedSeenAt === null
+  );
+  const [dismissed, setDismissed] = useState(false);
+  const [onboardingSyncError, setOnboardingSyncError] = useState('');
+  const lastSeenUidRef = useRef(profile.uid);
+  const markAttemptedForUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (lastSeenUidRef.current !== profile.uid) {
+      lastSeenUidRef.current = profile.uid;
+      markAttemptedForUidRef.current = null;
+      setDismissed(false);
+      setOnboardingSyncError('');
+      setFirstVisitActive(profile.gettingStartedSeenAt === null);
+    } else if (profile.gettingStartedSeenAt === null && !dismissed) {
+      setFirstVisitActive(true);
+    }
+  }, [profile.uid, profile.gettingStartedSeenAt, dismissed]);
+
+  async function persistGettingStartedSeen() {
+    setOnboardingSyncError('');
+    try {
+      const result = await api.markGettingStartedSeen();
+      onProfileChange?.(result.profile);
+    } catch (err) {
+      setOnboardingSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save Getting Started status. Please retry.'
+      );
+    }
+  }
 
   const hasFirstProduct = data.products.length > 0;
   const hasFirstSale = data.sales.length > 0;
@@ -95,13 +158,19 @@ export default function Dashboard({
   const pendingOnboardingSteps = onboardingSteps.filter(
     step => !step.completed
   );
-  const showOnboardingChecklist = !checklistDismissed && completedStepsCount < 3;
+  const showOnboardingChecklist =
+    firstVisitActive && !dismissed && completedStepsCount < 3;
 
   useEffect(() => {
-    if (completedStepsCount === onboardingSteps.length) {
-      localStorage.setItem(checklistStorageKey, 'true');
+    if (
+      showOnboardingChecklist &&
+      profile.gettingStartedSeenAt === null &&
+      markAttemptedForUidRef.current !== profile.uid
+    ) {
+      markAttemptedForUidRef.current = profile.uid;
+      void persistGettingStartedSeen();
     }
-  }, [checklistStorageKey, completedStepsCount, onboardingSteps.length]);
+  }, [showOnboardingChecklist, profile.gettingStartedSeenAt, profile.uid]);
 
   const snap = businessSnapshot(data);
 
@@ -109,15 +178,11 @@ export default function Dashboard({
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 5);
 
-  const lowStockProducts = data.products.filter(
-    product => product.stock > 0 && product.stock <= product.reorderLevel
-  );
-
-  const outOfStockProducts = data.products.filter(
-    product => product.stock <= 0
-  );
-
+  const inventoryAlerts = partitionInventoryAlerts(data.products, inventoryPrefs);
+  const lowStockProducts = inventoryAlerts.lowStock;
+  const outOfStockProducts = inventoryAlerts.outOfStock;
   const stockAlerts = [...outOfStockProducts, ...lowStockProducts];
+  const expiryAlerts = [...inventoryAlerts.expired, ...inventoryAlerts.expiringSoon];
   const totalUnitsInStock = data.products.reduce(
     (sum, product) => sum + Math.max(0, Number(product.stock) || 0),
     0
@@ -212,6 +277,64 @@ export default function Dashboard({
         </section>
       )}
 
+      {expiryAlerts.length > 0 && (
+        <section
+          className={`panel attention-panel ${
+            inventoryAlerts.expired.length > 0
+              ? 'expiry-alert-panel expired'
+              : 'expiry-alert-panel soon'
+          }`}
+          role="status"
+        >
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">EXPIRY WARNING</span>
+              <h2>
+                {inventoryAlerts.expired.length > 0 &&
+                inventoryAlerts.expiringSoon.length > 0
+                  ? `${inventoryAlerts.expired.length} expired & ${inventoryAlerts.expiringSoon.length} expiring soon`
+                  : inventoryAlerts.expired.length > 0
+                    ? `${inventoryAlerts.expired.length} product${
+                        inventoryAlerts.expired.length === 1 ? '' : 's'
+                      } expired`
+                    : `${inventoryAlerts.expiringSoon.length} product${
+                        inventoryAlerts.expiringSoon.length === 1 ? '' : 's'
+                      } expiring within ${inventoryAlerts.warningDays} days`}
+              </h2>
+              <div className="expiry-chip-row">
+                {expiryAlerts.slice(0, 6).map(product => {
+                  const status = getExpiryStatus(
+                    product.expiryDate,
+                    inventoryAlerts.warningDays
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={product.id}
+                      className={`expiry-pill ${
+                        status.kind === 'expired' ? 'expired' : 'soon'
+                      }`}
+                      onClick={onOpenInventory}
+                    >
+                      <CalendarClock size={12} aria-hidden="true" />
+                      <strong>{product.name}</strong> · {status.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="secondary-btn compact"
+              onClick={onOpenInventory}
+            >
+              Review Stock <ArrowRight size={15} />
+            </button>
+          </div>
+        </section>
+      )}
+
       <header className="page-head dashboard-head">
         <div>
           <span className="eyebrow">
@@ -228,12 +351,14 @@ export default function Dashboard({
           </p>
         </div>
 
-        <div className="date-chip">
-          {new Intl.DateTimeFormat('en-NG', {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short'
-          }).format(new Date())}
+        <div className="page-head-actions">
+          <div className="date-chip">
+            {new Intl.DateTimeFormat('en-NG', {
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short'
+            }).format(new Date())}
+          </div>
         </div>
       </header>
 
@@ -283,7 +408,33 @@ export default function Dashboard({
                   : 'Complete these 3 quick steps to unlock automated stock tracking, profit insights, and WhatsApp receipts.'}
               </p>
             </div>
+            <button
+              type="button"
+              className="secondary-btn compact"
+              aria-label="Dismiss Getting Started"
+              onClick={() => {
+                setDismissed(true);
+                if (profile.gettingStartedSeenAt === null) {
+                  void persistGettingStartedSeen();
+                }
+              }}
+            >
+              <X size={15} /> Dismiss
+            </button>
           </div>
+
+          {onboardingSyncError && (
+            <div className="onboarding-sync-error" role="alert">
+              <span>{onboardingSyncError}</span>
+              <button
+                type="button"
+                className="secondary-btn compact"
+                onClick={() => void persistGettingStartedSeen()}
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           <div
             className="onboarding-progress-track"
@@ -707,6 +858,72 @@ export default function Dashboard({
           )}
         </article>
       </section>
+
+      {activeStoreId === 'all' && stores.length > 1 && allStoresData && (
+        <section className="panel tax-dashboard-card">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">CENTRALIZED MULTI-STORE MONITOR (30 DAYS)</span>
+              <h2>Branch performance comparison</h2>
+              <p>
+                Consolidated across {stores.length} stores without double-counting transactions.
+              </p>
+            </div>
+            {onOpenStores && (
+              <button type="button" className="secondary-btn compact" onClick={onOpenStores}>
+                Manage stores <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
+          <div className="list">
+            {computeMultiStoreComparison(
+              allStoresData,
+              stores,
+              defaultStoreId,
+              '30d',
+              inventoryPrefs
+            ).map(row => (
+              <div className="list-row" key={row.store.id}>
+                <div className="grow">
+                  <strong>
+                    {row.store.name} ({row.store.code})
+                  </strong>
+                  <span>
+                    Sales: {money(row.salesRevenue)} • Cash: {money(row.cashReceived)} • Expenses: {money(row.expenses)}
+                    {row.lowStockCount > 0 ? ` • ${row.lowStockCount} low stock` : ''}
+                  </span>
+                </div>
+                {onSelectStore && (
+                  <button
+                    type="button"
+                    className="secondary-btn compact"
+                    onClick={() => onSelectStore(row.store.id)}
+                  >
+                    Open <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {onOpenTax && (
+        <section className="panel tax-dashboard-card">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">BUSINESS INTELLIGENCE &amp; TAX READINESS</span>
+              <h2>Cash vs. credit &amp; 2026 Nigerian tax guidance</h2>
+              <p>
+                Review your period cash flow, recordkeeping gaps, and verified 2026 tax thresholds for {business.businessName}.
+              </p>
+            </div>
+            <button type="button" className="secondary-btn" onClick={onOpenTax}>
+              Open Tax &amp; BI <ArrowRight size={16} />
+            </button>
+          </div>
+        </section>
+      )}
     </>
   );
 }

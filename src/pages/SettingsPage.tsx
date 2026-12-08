@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
+  CalendarClock,
   Check,
   ChevronRight,
   CircleHelp,
@@ -11,6 +12,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  ImagePlus,
   Info,
   KeyRound,
   LogOut,
@@ -26,6 +28,7 @@ import {
 } from 'lucide-react';
 import type {
   BusinessProfile,
+  InventoryPreferences,
   NotificationPreferences,
   StoreData,
   SupportTicketItem,
@@ -33,6 +36,12 @@ import type {
   ThemePreference,
   UserProfile
 } from '../types';
+import {
+  MAX_EXPIRY_WARNING_DAYS,
+  MIN_EXPIRY_WARNING_DAYS,
+  validateExpiryWarningDays,
+  validateProductImageFile
+} from '../lib/inventory';
 import { maskPhone } from '../lib/phone';
 import { copyText } from '../lib/clipboard';
 import { api } from '../lib/api';
@@ -56,6 +65,7 @@ type Screen =
   | 'password'
   | 'security-question'
   | 'appearance'
+  | 'inventory-alerts'
   | 'language'
   | 'notifications'
   | 'sync'
@@ -78,6 +88,8 @@ export default function SettingsPage({
   onDelete,
   theme,
   setTheme,
+  inventoryPrefs,
+  onInventoryPrefsChange,
   syncStatus,
   lastSync,
   onSyncNow,
@@ -93,6 +105,8 @@ export default function SettingsPage({
   onDelete: () => void;
   theme: ThemePreference;
   setTheme: (theme: ThemePreference) => void;
+  inventoryPrefs: InventoryPreferences;
+  onInventoryPrefsChange: (prefs: InventoryPreferences) => void;
   syncStatus: SyncStatus;
   lastSync: string | null;
   onSyncNow: () => Promise<void>;
@@ -106,7 +120,7 @@ export default function SettingsPage({
     return <ProfileScreen profile={profile} onSave={onProfile} onBack={back} />;
   }
   if (screen === 'business') {
-    return <BusinessScreen profile={profile} business={business} onSave={onBusiness} onBack={back} />;
+    return <BusinessScreen profile={profile} business={business} data={data} onSave={onBusiness} onBack={back} />;
   }
   if (screen === 'security') {
     return (
@@ -132,6 +146,15 @@ export default function SettingsPage({
   }
   if (screen === 'appearance') {
     return <AppearanceScreen theme={theme} setTheme={setTheme} onBack={back} />;
+  }
+  if (screen === 'inventory-alerts') {
+    return (
+      <ExpiryWarningsScreen
+        inventoryPrefs={inventoryPrefs}
+        onSave={onInventoryPrefsChange}
+        onBack={back}
+      />
+    );
   }
   if (screen === 'language') {
     return <LanguageScreen profile={profile} business={business} onSave={onProfile} onBack={back} />;
@@ -197,6 +220,14 @@ export default function SettingsPage({
             onClick={() => setScreen('appearance')}
           />
           <Row icon={<Languages />} title={tr('Language')} sub={tr('Choose the language OjaFlow should use across the app.')} onClick={() => setScreen('language')} />
+          <Row
+            icon={<CalendarClock />}
+            title={tr('Expiry Warnings')}
+            sub={tr('Warn {days} days before product expiry', {
+              days: inventoryPrefs.expiryWarningDays
+            })}
+            onClick={() => setScreen('inventory-alerts')}
+          />
           <Row icon={<Bell />} title={tr('Notifications')} sub={tr('Choose the alerts you want')} onClick={() => setScreen('notifications')} />
         </SettingsGroup>
 
@@ -438,9 +469,52 @@ function ProfileScreen({ profile, onSave, onBack }: {
   );
 }
 
-function BusinessScreen({ profile, business, onSave, onBack }: {
+function businessInitials(name: string) {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'OJ';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function BusinessLogoPreview({
+  businessName,
+  logoUrl
+}: {
+  businessName: string;
+  logoUrl?: string;
+}) {
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [logoUrl]);
+
+  if (logoUrl && !broken) {
+    return (
+      <div className="business-logo-preview">
+        <img
+          src={logoUrl}
+          alt={`${businessName} logo`}
+          onError={() => setBroken(true)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="business-logo-preview fallback" aria-label={businessName}>
+      <span>{businessInitials(businessName)}</span>
+    </div>
+  );
+}
+
+function BusinessScreen({ profile, business, data, onSave, onBack }: {
   profile: UserProfile;
   business: BusinessProfile;
+  data: StoreData;
   onSave: (business: BusinessProfile) => void;
   onBack: () => void;
 }) {
@@ -448,6 +522,43 @@ function BusinessScreen({ profile, business, onSave, onBack }: {
   const [editing, setEditing] = useState(false);
   const [verified, setVerified] = useState(false);
   const [status, setStatus] = useState('');
+  const [logoUrl, setLogoUrl] = useState(business.logoUrl || '');
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState('');
+
+  useEffect(() => {
+    setLogoUrl(business.logoUrl || '');
+  }, [business.logoUrl]);
+
+  async function handleLogoChange(file: File | null) {
+    if (!file) return;
+    const validation = validateProductImageFile(file);
+    if (!validation.valid) {
+      setLogoError(tr(validation.error || 'Please choose a valid PNG, JPG, or WebP image under 2 MB.'));
+      return;
+    }
+
+    setLogoError('');
+    setLogoUploading(true);
+    try {
+      const uploaded = await api.uploadBusinessLogo(file);
+      const previousDraft = logoUrl;
+      setLogoUrl(uploaded.logoUrl);
+      if (
+        previousDraft &&
+        previousDraft !== business.logoUrl &&
+        previousDraft !== uploaded.logoUrl
+      ) {
+        void api.deleteBusinessLogo(previousDraft).catch(() => {});
+      }
+    } catch (e) {
+      setLogoError(
+        e instanceof Error ? e.message : tr('Could not upload business logo.')
+      );
+    } finally {
+      setLogoUploading(false);
+    }
+  }
 
   if (editing && !verified) {
     return (
@@ -462,18 +573,29 @@ function BusinessScreen({ profile, business, onSave, onBack }: {
       {editing ? (
         <form className="form-stack" onSubmit={event => {
           event.preventDefault();
+          if (logoUploading) return;
           void (async () => {
             setStatus(tr('Saving…'));
             const form = new FormData(event.currentTarget);
+            const previousLogoUrl = business.logoUrl || '';
             const next: BusinessProfile = {
               ...business,
               businessName: String(form.get('businessName') || '').trim(),
               category: String(form.get('category') || '').trim(),
               phone: String(form.get('phone') || '').trim(),
-              address: String(form.get('address') || '').trim()
+              address: String(form.get('address') || '').trim(),
+              logoUrl: logoUrl.trim()
             };
             try {
               await api.saveProfile(profile, next);
+              if (previousLogoUrl && previousLogoUrl !== next.logoUrl) {
+                const stillReferenced =
+                  data.sales.some(s => s.brandingSnapshot?.logoUrl === previousLogoUrl) ||
+                  data.invoices.some(inv => inv.brandingSnapshot?.logoUrl === previousLogoUrl);
+                if (!stillReferenced) {
+                  void api.deleteBusinessLogo(previousLogoUrl).catch(() => {});
+                }
+              }
               onSave(next);
               setStatus(tr('Saved'));
               setEditing(false);
@@ -483,15 +605,72 @@ function BusinessScreen({ profile, business, onSave, onBack }: {
             }
           })();
         }}>
+          <div className="business-logo-card">
+            <BusinessLogoPreview businessName={business.businessName} logoUrl={logoUrl} />
+            <div className="business-logo-meta">
+              <strong>{tr('Business logo')}</strong>
+              <span>{tr('Shown on receipts, invoices, and business reports. PNG, JPG, or WebP up to 2 MB.')}</span>
+              <div className="business-logo-actions">
+                <label className={`secondary-btn compact${logoUploading ? ' disabled' : ''}`}>
+                  <ImagePlus size={16} />
+                  {logoUploading
+                    ? tr('Uploading…')
+                    : logoUrl
+                      ? tr('Replace logo')
+                      : tr('Upload logo')}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={logoUploading}
+                    hidden
+                    onChange={e => {
+                      const file = e.target.files?.[0] || null;
+                      e.currentTarget.value = '';
+                      void handleLogoChange(file);
+                    }}
+                  />
+                </label>
+                {logoUrl && (
+                  <button
+                    type="button"
+                    className="secondary-btn compact danger-outline"
+                    disabled={logoUploading}
+                    onClick={() => {
+                      const previousDraft = logoUrl;
+                      setLogoUrl('');
+                      setLogoError('');
+                      if (previousDraft && previousDraft !== business.logoUrl) {
+                        void api.deleteBusinessLogo(previousDraft).catch(() => {});
+                      }
+                    }}
+                  >
+                    <Trash2 size={16} /> {tr('Remove')}
+                  </button>
+                )}
+              </div>
+              {logoError && <div className="form-error">{logoError}</div>}
+            </div>
+          </div>
           <label>{tr('Business name')}<input name="businessName" defaultValue={business.businessName} required /></label>
           <label>{tr('Category')}<input name="category" defaultValue={business.category} required /></label>
           <label>{tr('Business phone')}<input name="phone" defaultValue={business.phone} required /></label>
           <label>{tr('Address')}<input name="address" defaultValue={business.address} required /></label>
           {status && <div className="inline-status">{status}</div>}
-          <button className="primary-btn">{tr('Save business')}</button>
+          <button className="primary-btn" disabled={logoUploading}>{tr('Save business')}</button>
         </form>
       ) : (
         <>
+          <div className="business-logo-card">
+            <BusinessLogoPreview businessName={business.businessName} logoUrl={business.logoUrl} />
+            <div className="business-logo-meta">
+              <strong>{business.businessName}</strong>
+              <span>
+                {business.logoUrl
+                  ? tr('Custom business logo active on receipts & invoices')
+                  : tr('No business logo uploaded — receipts & invoices use your business initials')}
+              </span>
+            </div>
+          </div>
           <div className="detail-list">
             <div><span>{tr('Business name')}</span><strong>{business.businessName}</strong></div>
             <div><span>{tr('Category')}</span><strong>{business.category}</strong></div>
@@ -804,6 +983,109 @@ function AppearanceScreen({ theme, setTheme, onBack }: {
           );
         })}
       </div>
+    </SimpleScreen>
+  );
+}
+
+function ExpiryWarningsScreen({
+  inventoryPrefs,
+  onSave,
+  onBack
+}: {
+  inventoryPrefs: InventoryPreferences;
+  onSave: (prefs: InventoryPreferences) => void;
+  onBack: () => void;
+}) {
+  const { tr } = useI18n();
+  const [daysInput, setDaysInput] = useState(
+    String(inventoryPrefs.expiryWarningDays)
+  );
+  const [error, setError] = useState('');
+  const [savedMsg, setSavedMsg] = useState('');
+
+  const presets = [3, 7, 14, 30, 60];
+
+  function handleSave(nextRaw: string) {
+    const check = validateExpiryWarningDays(nextRaw);
+    if (!check.valid) {
+      setError(check.error || tr('Enter a valid number of days.'));
+      setSavedMsg('');
+      return;
+    }
+    setError('');
+    onSave({ expiryWarningDays: check.value });
+    setDaysInput(String(check.value));
+    setSavedMsg(
+      tr('Expiry warnings will now appear {days} days in advance.', {
+        days: check.value
+      })
+    );
+  }
+
+  return (
+    <SimpleScreen
+      title={tr('Expiry Warnings')}
+      subtitle={tr(
+        'Choose how many days in advance OjaFlow should flag products approaching expiry.'
+      )}
+      onBack={onBack}
+    >
+      <div className="info-card">
+        <strong>{tr('Quick presets')}</strong>
+        <p>
+          {tr(
+            'Expired items are always flagged separately. Items without an expiry date never trigger expiry warnings.'
+          )}
+        </p>
+        <div className="crm-actions">
+          {presets.map(preset => (
+            <button
+              key={preset}
+              type="button"
+              className={
+                Number(daysInput) === preset
+                  ? 'primary-btn compact'
+                  : 'secondary-btn compact'
+              }
+              onClick={() => handleSave(String(preset))}
+            >
+              {preset} {tr('days')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <form
+        className="form-stack"
+        onSubmit={event => {
+          event.preventDefault();
+          handleSave(daysInput);
+        }}
+      >
+        <label>
+          {tr('Advance warning period (days)')}
+          <input
+            type="number"
+            min={MIN_EXPIRY_WARNING_DAYS}
+            max={MAX_EXPIRY_WARNING_DAYS}
+            step={1}
+            value={daysInput}
+            onChange={event => {
+              setDaysInput(event.target.value);
+              setError('');
+              setSavedMsg('');
+            }}
+            required
+          />
+        </label>
+
+        {error && <div className="form-error">{error}</div>}
+        {savedMsg && <div className="inline-status">{savedMsg}</div>}
+
+        <button type="submit" className="primary-btn">
+          {tr('Save warning period')}
+        </button>
+      </form>
     </SimpleScreen>
   );
 }
@@ -1164,7 +1446,7 @@ function AboutScreen({ onBack }: { onBack: () => void }) {
     <SimpleScreen title={tr('About OjaFlow')} subtitle={tr('Business clarity for everyday trade.')} onBack={onBack}>
       <div className="about-hero">
         <img
-          src="/ojaflow-of.svg?v=1"
+          src="/ojaflow-of.svg?v=2"
           alt="OjaFlow"
           className="brand-logo brand-logo-giant"
         />

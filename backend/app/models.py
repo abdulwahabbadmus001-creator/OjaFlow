@@ -85,6 +85,12 @@ class User(Base):
         default=False,
     )
 
+    getting_started_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
@@ -165,6 +171,12 @@ class Business(Base):
         default="NGN",
     )
 
+    logo_url: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        default=None,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=now_utc,
@@ -177,6 +189,259 @@ class Business(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="business")
+
+
+class BusinessStore(Base):
+    __tablename__ = "business_stores"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=uuid_str,
+    )
+
+    business_id: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "businesses.id",
+            ondelete="CASCADE",
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+        ),
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(String(120))
+
+    code: Mapped[str] = mapped_column(
+        String(24),
+        default="MAIN",
+    )
+
+    address: Mapped[str] = mapped_column(
+        String(255),
+        default="",
+    )
+
+    phone: Mapped[str] = mapped_column(
+        String(30),
+        default="",
+    )
+
+    is_default: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+        onupdate=now_utc,
+    )
+
+
+class StoreMembership(Base):
+    __tablename__ = "store_memberships"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=uuid_str,
+    )
+
+    store_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "business_stores.id",
+            ondelete="CASCADE",
+        ),
+        index=True,
+    )
+
+    business_id: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "businesses.id",
+            ondelete="CASCADE",
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    owner_user_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+        ),
+        index=True,
+    )
+
+    member_user_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+        ),
+        index=True,
+    )
+
+    role: Mapped[str] = mapped_column(
+        String(24),
+        default="manager",
+    )
+
+    permissions: Mapped[dict] = mapped_column(
+        JSON,
+        default=lambda: {
+            "view": True,
+            "sales": True,
+            "expenses": True,
+            "inventory": True,
+            "debts": False,
+            "reports": False,
+            "settings": False,
+        },
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+        onupdate=now_utc,
+    )
+
+
+class AuditorAccessGrant(Base):
+    __tablename__ = "auditor_access_grants"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=uuid_str,
+    )
+
+    owner_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    business_id: Mapped[str | None] = mapped_column(
+        ForeignKey("businesses.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    auditor_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    # "stores" (explicit store list, default) or "business" (explicit business-wide)
+    scope_type: Mapped[str] = mapped_column(
+        String(24),
+        default="stores",
+    )
+
+    store_ids: Mapped[list] = mapped_column(
+        JSON,
+        default=list,
+    )
+
+    allow_exports: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+    )
+
+    # "pending" | "active" | "revoked" | "declined"
+    status: Mapped[str] = mapped_column(
+        String(24),
+        default="pending",
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+    )
+
+    accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+    )
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+        onupdate=now_utc,
+    )
+
+
+class AccessAuditLog(Base):
+    __tablename__ = "access_audit_logs"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=uuid_str,
+    )
+
+    owner_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    grant_id: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+        index=True,
+    )
+
+    event_type: Mapped[str] = mapped_column(String(48), index=True)
+
+    scope_summary: Mapped[str] = mapped_column(String(255), default="")
+
+    outcome: Mapped[str] = mapped_column(String(24), default="allowed")
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=now_utc,
+        index=True,
+    )
 
 
 class StoreState(Base):

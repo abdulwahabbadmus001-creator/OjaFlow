@@ -44,7 +44,7 @@ import {
 } from '../lib/localChat';
 
 import { copyText } from '../lib/clipboard';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useSpeechToText } from '../lib/useSpeechToText';
 import {
@@ -470,6 +470,8 @@ export default function OjaChat({
     setBusy
   ] =
     useState(false);
+
+  const inFlightRef = useRef(false);
 
   const [
     copiedId,
@@ -911,10 +913,13 @@ export default function OjaChat({
 
     if (
       !question ||
-      busy
+      busy ||
+      inFlightRef.current
     ) {
       return;
     }
+
+    inFlightRef.current = true;
 
     const nextUser =
       makeMessage(
@@ -1078,7 +1083,7 @@ export default function OjaChat({
           makeMessage(
             'assistant',
 
-            result.reply ||
+            (result.reply || result.text || '').trim() ||
               tr(
                 'I could not generate a useful answer right now.'
               )
@@ -1088,8 +1093,19 @@ export default function OjaChat({
     } catch (error) {
       console.error(
         'OjaChat request failed',
-        error
+        error instanceof ApiError
+          ? { status: error.status, message: error.message }
+          : error
       );
+
+      const fallbackMessage =
+        error instanceof ApiError &&
+        error.status > 0 &&
+        error.message.trim()
+          ? error.message.trim()
+          : tr(
+              'I could not reach the online assistant right now. Questions about your saved OjaFlow records may still work, or you can try again shortly.'
+            );
 
       setMessages(
         current => [
@@ -1097,14 +1113,12 @@ export default function OjaChat({
 
           makeMessage(
             'assistant',
-
-            tr(
-              'I could not reach the online assistant right now. Questions about your saved OjaFlow records may still work, or you can try again shortly.'
-            )
+            fallbackMessage
           )
         ]
       );
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
     }
   }

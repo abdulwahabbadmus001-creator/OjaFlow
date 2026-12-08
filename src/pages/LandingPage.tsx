@@ -9,13 +9,18 @@ import {
   Check,
   CircleHelp,
   ClipboardList,
+  Eye,
   Globe2,
   Menu,
+  Mic,
   Package,
   ReceiptText,
+  Scale,
+  ScanBarcode,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Store,
   Users,
   Wallet,
   X
@@ -23,13 +28,13 @@ import {
 import BrandLogo from '../components/BrandLogo';
 import './LandingPage.css';
 
-type PreviewTab = 'Overview' | 'Inventory' | 'Sales' | 'Expenses' | 'Debts';
+type PreviewTab = 'Dashboard' | 'Sales' | 'Expenses' | 'Stock' | 'Debts';
 
 const previewTabs: { label: PreviewTab; icon: typeof BarChart3 }[] = [
-  { label: 'Overview', icon: BarChart3 },
-  { label: 'Inventory', icon: Package },
+  { label: 'Dashboard', icon: BarChart3 },
   { label: 'Sales', icon: ReceiptText },
   { label: 'Expenses', icon: Wallet },
+  { label: 'Stock', icon: Package },
   { label: 'Debts', icon: Banknote }
 ];
 
@@ -81,8 +86,12 @@ const faqs = [
     answer: 'OjaFlow uses browser storage for your session, preferences and records, and syncs records to your account when online. OjaChat questions and relevant business details may be sent to the service provider that generates its response. Read the Privacy Policy for more detail, and avoid using shared or unlocked devices for private records.'
   },
   {
-    question: 'Can I manage more than one business?',
-    answer: 'The current account setup is centered on one business profile. The app does not currently provide a multi-business or multi-store switcher.'
+    question: 'Can I manage more than one store?',
+    answer: 'Yes. Business owners can create multiple stores, switch between branches or a consolidated view, and keep stock and transaction records scoped per store. Owners can also assign read-only store managers, though full live multi-user collaborative write synchronization is not yet complete.'
+  },
+  {
+    question: 'How does read-only Auditor access work?',
+    answer: 'Owners can invite an external auditor by OjaTag or phone number for selected stores or, when explicitly chosen, the whole business. Auditors must accept the invitation, cannot edit or delete any records, only export when the owner enables scoped exports, and every access event is recorded in an append-only audit trail.'
   }
 ];
 
@@ -96,7 +105,7 @@ function ProductPreview({ active }: { active: PreviewTab }) {
       </div>
       <div className="landing-preview-body">
         <aside className="landing-preview-sidebar" aria-label="Sample navigation">
-          <div className="landing-preview-brand"><span>OF</span><strong>OjaFlow</strong></div>
+          <div className="landing-preview-brand"><img src="/ojaflow-of.svg?v=2" alt="" aria-hidden="true" width={21} height={21} /><strong>OjaFlow</strong></div>
           {previewTabs.map(({ label, icon: Icon }) => (
             <div className={label === active ? 'landing-preview-nav active' : 'landing-preview-nav'} key={label}>
               <Icon size={15} aria-hidden="true" />{label}
@@ -106,10 +115,10 @@ function ProductPreview({ active }: { active: PreviewTab }) {
         </aside>
         <div className="landing-preview-main">
           <div className="landing-preview-heading">
-            <div><span className="landing-preview-kicker">SAMPLE BUSINESS · ILLUSTRATIVE DATA</span><h3>{active === 'Overview' ? 'Good morning' : active}</h3><p>A quick look at your business records.</p></div>
+            <div><span className="landing-preview-kicker">SAMPLE BUSINESS · ILLUSTRATIVE DATA</span><h3>{active === 'Dashboard' ? 'Good morning' : active}</h3><p>A quick look at your business records.</p></div>
             <span className="landing-preview-date">Today · 18 Nov</span>
           </div>
-          {active === 'Inventory' ? (
+          {active === 'Stock' ? (
             <div className="landing-preview-table">
               <div className="landing-preview-row table-head"><span>Product</span><span>In stock</span><span>Price</span></div>
               {previewItems.map(item => <div className="landing-preview-row" key={item.name}><span><strong>{item.name}</strong><small>{item.category}</small></span><span>{item.stock}</span><span>{item.price}</span></div>)}
@@ -155,7 +164,7 @@ export default function LandingPage({
 }: {
   onOpenLegal: (page: 'privacy' | 'terms') => void;
 }) {
-  const [activePreview, setActivePreview] = useState<PreviewTab>('Overview');
+  const [activePreview, setActivePreview] = useState<PreviewTab>('Dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
 
@@ -261,14 +270,20 @@ export default function LandingPage({
             <p>Useful tools for the everyday work of selling, keeping stock and looking after customers.</p>
           </div>
           <div className="landing-feature-grid">
-            <FeatureCard icon={Package} title="Products & inventory" description="List products, record quantities and selling prices, and see items that need your attention." />
-            <FeatureCard icon={ReceiptText} title="Sales records" description="Record sales and review your entries. A sale can update matching inventory quantities." />
-            <FeatureCard icon={Wallet} title="Expenses" description="Keep expense entries alongside sales so you can review the figures you have recorded." />
-            <FeatureCard icon={Users} title="Customers & debts" description="Keep customer details, record balances owed and update the amount paid." />
-            <FeatureCard icon={BookOpenCheck} title="Invoices & records" description="Create invoices and keep business documents connected to your day-to-day records." />
-            <FeatureCard icon={Sparkles} title="OjaChat assistance" description="Ask about relevant business records or general topics, and review its suggestions with care." />
-            <FeatureCard icon={ShieldCheck} title="Your OjaTag" description="Find your unique trader identifier in your account and use it to sign in." />
-            <FeatureCard icon={Globe2} title="Language & device access" description="Choose from supported language options. Some records can stay on your device while offline and sync after reconnecting." />
+            <FeatureCard icon={BarChart3} title="Dashboard & quick actions" description="See today’s cash movement, key figures, alerts, and a quick-add menu for sales, expenses, products, debts, and customers." />
+            <FeatureCard icon={ReceiptText} title="Sales & receipts" description="Record sales, track Cash, Transfer, POS, or Credit payments, and issue receipts while updating matching store stock." />
+            <FeatureCard icon={Package} title="Stock & inventory" description="Track products, purchase and selling prices, reorder thresholds, low-stock warnings, and optional expiry date alerts." />
+            <FeatureCard icon={Wallet} title="Expenses" description="Record transport, supplies, rent, utilities, and other operating costs in a dedicated expense log." />
+            <FeatureCard icon={Banknote} title="Debts & credits" description="Track customer and supplier balances, record partial or full repayments, and share payment reminders." />
+            <FeatureCard icon={Users} title="Customers" description="Maintain customer contacts, notes, and transaction history without duplicating customer records across stores." />
+            <FeatureCard icon={BookOpenCheck} title="Invoices & document branding" description="Create and print or share invoices with your business identity and preserved historical document snapshots." />
+            <FeatureCard icon={Sparkles} title="AI-assisted record entry" description="Describe a sale, expense, stock change, or repayment in plain language and review every field before saving. Requires server AI configuration and an API key." />
+            <FeatureCard icon={Mic} title="Voice input" description="Speak naturally using browser speech-to-text with editable transcripts and explicit save confirmation. Accuracy varies by browser, device, and market noise." />
+            <FeatureCard icon={ScanBarcode} title="Barcode & photo assistance" description="Scan barcodes with supported device cameras (or type them manually) and use AI photo assistance to suggest visible packaging details without inventing prices." />
+            <FeatureCard icon={Scale} title="Tax & Business Intelligence" description="Review cash vs. credit summaries, recordkeeping gaps, and educational 2026 Nigerian tax guidance. Estimates are informational and not professional tax advice." />
+            <FeatureCard icon={Store} title="Multi-store management" description="Create multiple branches, switch active store context, and view consolidated owner comparisons. Full live collaborative manager write sync is not yet complete." />
+            <FeatureCard icon={Eye} title="Read-only Auditor access" description="Invite external auditors for selected stores or the whole business with strict server-enforced read-only access, optional scoped exports, and an access audit log." />
+            <FeatureCard icon={Globe2} title="Offline queuing & sync" description="Queue supported records on your device while offline and synchronize them to your account when your connection returns." />
           </div>
         </section>
 

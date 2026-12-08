@@ -3,14 +3,20 @@ import {
   Bell,
   Check,
   CircleUserRound,
+  FileText,
   HandCoins,
   Home,
-  Menu,
+  LayoutGrid,
   MessageCircleMore,
   Package,
   Plus,
   ReceiptText,
+  Scale,
   Settings,
+  ShieldCheck,
+  Store,
+  Users,
+  WalletCards,
   Wifi,
   WifiOff,
   X
@@ -18,6 +24,8 @@ import {
 import type {
   AppSection,
   BusinessProfile,
+  BusinessStore,
+  StoreSelection,
   SyncStatus,
   UserNotificationItem,
   UserProfile
@@ -31,41 +39,16 @@ import MaintenanceBanner from './MaintenanceBanner';
 import PwaInstallBanner from './PwaInstallBanner';
 import BrandLogo from './BrandLogo';
 
-const nav: Array<{
-  id: AppSection;
-  key:
-    | 'nav.home'
-    | 'nav.sales'
-    | 'nav.inventory'
-    | 'nav.debts'
-    | 'nav.settings';
+const primaryBottomNav: Array<{
+  id: 'home' | 'sales' | 'expenses' | 'inventory' | 'debts';
+  key: 'nav.home' | 'nav.sales' | 'nav.expenses' | 'nav.inventory' | 'nav.debts';
   icon: typeof Home;
 }> = [
-  {
-    id: 'home',
-    key: 'nav.home',
-    icon: Home
-  },
-  {
-    id: 'sales',
-    key: 'nav.sales',
-    icon: ReceiptText
-  },
-  {
-    id: 'inventory',
-    key: 'nav.inventory',
-    icon: Package
-  },
-  {
-    id: 'debts',
-    key: 'nav.debts',
-    icon: HandCoins
-  },
-  {
-    id: 'more',
-    key: 'nav.settings',
-    icon: Settings
-  }
+  { id: 'home', key: 'nav.home', icon: Home },
+  { id: 'sales', key: 'nav.sales', icon: ReceiptText },
+  { id: 'expenses', key: 'nav.expenses', icon: WalletCards },
+  { id: 'inventory', key: 'nav.inventory', icon: Package },
+  { id: 'debts', key: 'nav.debts', icon: HandCoins }
 ];
 
 export default function AppShell({
@@ -73,6 +56,9 @@ export default function AppShell({
   setSection,
   profile,
   business,
+  stores = [],
+  activeStoreId = 'all',
+  onSelectStore,
   children,
   onQuick,
   onChat,
@@ -85,6 +71,9 @@ export default function AppShell({
   setSection: (section: AppSection) => void;
   profile: UserProfile;
   business: BusinessProfile;
+  stores?: BusinessStore[];
+  activeStoreId?: StoreSelection;
+  onSelectStore?: (next: StoreSelection) => void;
   children: ReactNode;
   onQuick: () => void;
   onChat: () => void;
@@ -94,10 +83,21 @@ export default function AppShell({
   onDismissSyncToast?: () => void;
 }) {
   const { tr } = useI18n();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [notifications, setNotifications] = useState<UserNotificationItem[]>(
     []
   );
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moreOpen]);
 
   useEffect(() => {
     let active = true;
@@ -173,8 +173,16 @@ export default function AppShell({
 
   function navigate(target: AppSection) {
     setSection(target);
-    setMenuOpen(false);
+    setMoreOpen(false);
   }
+
+  const isMoreActive =
+    section === 'customers' ||
+    section === 'invoices' ||
+    section === 'tax' ||
+    section === 'stores' ||
+    section === 'auditors' ||
+    section === 'more';
 
   return (
     <div className="premium-shell">
@@ -182,28 +190,34 @@ export default function AppShell({
         <div className="topbar-inner">
           <BrandLogo compact subtitle={business.businessName} />
 
-          <nav
-            className="desktop-top-nav"
-            aria-label={tr('Primary navigation')}
-          >
-            {nav.map(item => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  className={
-                    section === item.id ? 'top-nav-item active' : 'top-nav-item'
+          {stores.length > 0 && onSelectStore && (
+            <div className="topbar-store-switcher">
+              <Store size={15} aria-hidden="true" />
+              <select
+                className="topbar-store-select"
+                aria-label="Select active store"
+                value={activeStoreId}
+                onChange={e => {
+                  const val = e.target.value;
+                  if (val === '__manage__') {
+                    navigate('stores');
+                  } else {
+                    onSelectStore(val);
                   }
-                  onMouseEnter={() => preloadRoute(item.id)}
-                  onFocus={() => preloadRoute(item.id)}
-                  onClick={() => navigate(item.id)}
-                >
-                  <Icon size={17} />
-                  <span>{tr(item.key)}</span>
-                </button>
-              );
-            })}
-          </nav>
+                }}
+              >
+                {stores.length > 1 && (
+                  <option value="all">All stores (Consolidated)</option>
+                )}
+                {stores.map(store => (
+                  <option key={store.id} value={store.id}>
+                    {store.name} ({store.code}){!store.isActive ? ' — Inactive' : ''}
+                  </option>
+                ))}
+                <option value="__manage__">+ Manage stores…</option>
+              </select>
+            </div>
+          )}
 
           <div className="topbar-actions">
             <div className={`topbar-sync ${syncStatus}`} title={statusLabel}>
@@ -226,56 +240,9 @@ export default function AppShell({
                 <small>{profile.ojaTag || tr('Business owner')}</small>
               </div>
             </div>
-
-            <button
-              type="button"
-              className="mobile-menu-trigger"
-              onClick={() => setMenuOpen(value => !value)}
-              aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-              aria-expanded={menuOpen}
-            >
-              {menuOpen ? <X size={22} /> : <Menu size={22} />}
-            </button>
           </div>
         </div>
       </header>
-
-      {menuOpen && (
-        <div className="mobile-nav-panel">
-          <div className="mobile-nav-business">
-            <span>{tr('CURRENT BUSINESS')}</span>
-            <strong>{business.businessName}</strong>
-            <small>{tr(business.category)}</small>
-            {profile.ojaTag && (
-              <small className="mobile-ojatag">
-                OjaTag: {profile.ojaTag}
-              </small>
-            )}
-          </div>
-
-          <nav aria-label={tr('Primary navigation')}>
-            {nav.map(item => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  className={
-                    section === item.id
-                      ? 'mobile-nav-item active'
-                      : 'mobile-nav-item'
-                  }
-                  onMouseEnter={() => preloadRoute(item.id)}
-                  onFocus={() => preloadRoute(item.id)}
-                  onClick={() => navigate(item.id)}
-                >
-                  <Icon size={19} />
-                  <span>{tr(item.key)}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      )}
 
       <main className="premium-main">
         {syncToast && (
@@ -408,6 +375,124 @@ export default function AppShell({
           </button>
         </div>
       </main>
+
+      {moreOpen && (
+        <div
+          className="more-nav-backdrop"
+          role="presentation"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="more-nav-sheet"
+            role="dialog"
+            aria-label={tr('More navigation options')}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="more-nav-header">
+              <div>
+                <strong>{business.businessName}</strong>
+                <small>{profile.ojaTag || tr('Workspace & tools')}</small>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={tr('Close')}
+                onClick={() => setMoreOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="more-nav-grid">
+              <button
+                type="button"
+                className={`more-nav-link${section === 'customers' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('customers')}
+                onClick={() => navigate('customers')}
+              >
+                <Users size={18} />
+                <span>{tr('Customers')}</span>
+              </button>
+              <button
+                type="button"
+                className={`more-nav-link${section === 'invoices' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('invoices')}
+                onClick={() => navigate('invoices')}
+              >
+                <FileText size={18} />
+                <span>{tr('Invoices')}</span>
+              </button>
+              <button
+                type="button"
+                className={`more-nav-link${section === 'stores' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('stores')}
+                onClick={() => navigate('stores')}
+              >
+                <Store size={18} />
+                <span>Stores ({stores.length || 1})</span>
+              </button>
+              <button
+                type="button"
+                className={`more-nav-link${section === 'auditors' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('auditors')}
+                onClick={() => navigate('auditors')}
+              >
+                <ShieldCheck size={18} />
+                <span>Auditors</span>
+              </button>
+              <button
+                type="button"
+                className={`more-nav-link${section === 'tax' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('tax')}
+                onClick={() => navigate('tax')}
+              >
+                <Scale size={18} />
+                <span>{tr('nav.tax')}</span>
+              </button>
+              <button
+                type="button"
+                className={`more-nav-link${section === 'more' ? ' active' : ''}`}
+                onMouseEnter={() => preloadRoute('more')}
+                onClick={() => navigate('more')}
+              >
+                <Settings size={18} />
+                <span>{tr('nav.settings')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav className="app-bottom-nav" aria-label={tr('Primary navigation')}>
+        {primaryBottomNav.map(item => {
+          const Icon = item.icon;
+          const isActive = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`app-bottom-nav-item${isActive ? ' active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onMouseEnter={() => preloadRoute(item.id)}
+              onFocus={() => preloadRoute(item.id)}
+              onClick={() => navigate(item.id)}
+            >
+              <Icon size={18} />
+              <span>{tr(item.key)}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`app-bottom-nav-item${isMoreActive || moreOpen ? ' active' : ''}`}
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
+          onClick={() => setMoreOpen(prev => !prev)}
+        >
+          <LayoutGrid size={18} />
+          <span>{tr('More')}</span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -10,6 +10,7 @@ from ..models import (
     SupportTicket,
     User,
     UserNotification,
+    now_utc,
 )
 from ..schemas import (
     ChangePasswordRequest,
@@ -99,6 +100,14 @@ def save_profile(
         business.phone = b.phone.strip()
         business.address = b.address.strip()
         business.currency = b.currency
+        if b.logoUrl is not None:
+            expected_prefix = f"/api/media/business-logo/{user.id}/"
+            if b.logoUrl and not b.logoUrl.startswith(expected_prefix):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Business logo must belong to your authenticated business.",
+                )
+            business.logo_url = b.logoUrl or None
 
         user.business_profile_completed = True
         user.onboarding_completed = True
@@ -109,6 +118,32 @@ def save_profile(
     return {
         "profile": user_profile(user),
         "business": business_profile(user.business),
+    }
+
+
+@router.post("/getting-started/seen")
+def mark_getting_started_seen(
+    auth: AuthContext = Depends(current_auth_csrf),
+    db: Session = Depends(get_db),
+):
+    """
+    Idempotently record the first presentation of Getting Started for the
+    authenticated user so it is never shown again across sessions or devices.
+    """
+    user = auth.user
+    if user.getting_started_seen_at is None:
+        user.getting_started_seen_at = now_utc()
+        db.commit()
+        db.refresh(user)
+
+    return {
+        "ok": True,
+        "gettingStartedSeenAt": (
+            user.getting_started_seen_at.isoformat()
+            if user.getting_started_seen_at
+            else None
+        ),
+        "profile": user_profile(user),
     }
 
 
@@ -149,6 +184,7 @@ def change_password(
     return {
         "ok": True,
         "csrfToken": csrf,
+        "accessToken": token,
     }
 
 

@@ -46,12 +46,21 @@ export function exportAllAsJson(profile: UserProfile, business: BusinessProfile,
 
 export function exportAllAsCsv(data: StoreData) {
   const rows: Record<string, unknown>[] = [
-    ...data.sales.map(record => ({ recordType: 'sale', ...record })),
+    ...data.sales.map(record => ({
+      recordType: 'sale',
+      ...record,
+      brandingSnapshot: record.brandingSnapshot ? JSON.stringify(record.brandingSnapshot) : ''
+    })),
     ...data.expenses.map(record => ({ recordType: 'expense', ...record })),
     ...data.products.map(record => ({ recordType: 'product', ...record })),
     ...data.debts.map(record => ({ recordType: 'debt', ...record })),
     ...data.customers.map(record => ({ recordType: 'customer', ...record })),
-    ...data.invoices.map(record => ({ recordType: 'invoice', ...record, items: JSON.stringify(record.items) }))
+    ...data.invoices.map(record => ({
+      recordType: 'invoice',
+      ...record,
+      items: JSON.stringify(record.items),
+      brandingSnapshot: record.brandingSnapshot ? JSON.stringify(record.brandingSnapshot) : ''
+    }))
   ];
 
   const columns = Array.from(new Set(rows.flatMap(row => Object.keys(row))));
@@ -76,6 +85,9 @@ export function createBusinessSummaryText(business: BusinessProfile, data: Store
   return [
     tr('OJAFLOW BUSINESS SUMMARY'),
     tr('Business: {business}', { business: business.businessName }),
+    ...(business.category ? [`Category: ${business.category}`] : []),
+    ...(business.phone ? [`Phone: ${business.phone}`] : []),
+    ...(business.address ? [`Address: ${business.address}`] : []),
     tr('Generated: {date}', { date: new Date().toLocaleString(locale) }),
     '',
     tr('Recorded sales: {amount}', { amount: `₦${sales.toLocaleString(locale)}` }),

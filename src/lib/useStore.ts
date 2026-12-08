@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BusinessProfile,
+  BusinessStore,
   Customer,
   Debt,
   Expense,
@@ -8,9 +9,15 @@ import type {
   Product,
   Sale,
   StoreData,
+  StoreSelection,
   SyncStatus,
   UserProfile
 } from '../types';
+import {
+  filterStoreDataByScope,
+  resolveRecordStoreId,
+  resolveWritableStoreId
+} from './stores';
 import {
   clearOfflineQueue,
   enqueueOfflineMutation,
@@ -100,6 +107,93 @@ export function useStore(uid: string) {
     uid ? loadOfflineQueue(uid).length : 0
   );
   const [syncToast, setSyncToast] = useState<string | null>(null);
+  const [stores, setStores] = useState<BusinessStore[]>(() => {
+    if (!uid || typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(`ojaflow:${uid}:stores`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [defaultStoreId, setDefaultStoreId] = useState<string>(() => {
+    if (!uid || typeof window === 'undefined') return '';
+    return window.localStorage.getItem(`ojaflow:${uid}:default-store`) || '';
+  });
+  const [activeStoreId, setActiveStoreIdState] = useState<StoreSelection>(() => {
+    if (!uid || typeof window === 'undefined') return 'all';
+    return window.localStorage.getItem(`ojaflow:${uid}:active-store`) || 'all';
+  });
+
+  const setActiveStoreId = useCallback(
+    (next: StoreSelection) => {
+      setActiveStoreIdState(next);
+      if (uid && typeof window !== 'undefined') {
+        window.localStorage.setItem(`ojaflow:${uid}:active-store`, next);
+      }
+    },
+    [uid]
+  );
+
+  const refreshStores = useCallback(async () => {
+    if (!uid || !navigator.onLine) return;
+    try {
+      const res = await api.listStores();
+      setStores(res.stores || []);
+      setDefaultStoreId(res.defaultStoreId || '');
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(
+          `ojaflow:${uid}:stores`,
+          JSON.stringify(res.stores || [])
+        );
+        window.localStorage.setItem(
+          `ojaflow:${uid}:default-store`,
+          res.defaultStoreId || ''
+        );
+      }
+      setActiveStoreIdState(current => {
+        if (current === 'all') {
+          // Single-store owners default to their default store for direct context;
+          // multi-store owners can view 'all' or any authorized store.
+          return (res.stores || []).length <= 1
+            ? res.defaultStoreId || 'all'
+            : 'all';
+        }
+        const valid = (res.stores || []).some(s => s.id === current);
+        const resolved = valid ? current : res.defaultStoreId || 'all';
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(`ojaflow:${uid}:active-store`, resolved);
+        }
+        return resolved;
+      });
+    } catch {
+      /* keep cached stores when offline or unavailable */
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) {
+      setStores([]);
+      setDefaultStoreId('');
+      setActiveStoreIdState('all');
+      return;
+    }
+    const cancel = scheduleDeferredTask(() => {
+      void refreshStores();
+    }, 150);
+    return cancel;
+  }, [uid, refreshStores]);
+
+  const scopedData = useMemo(
+    () => filterStoreDataByScope(data, activeStoreId, defaultStoreId),
+    [data, activeStoreId, defaultStoreId]
+  );
+
+  const writableStoreId = useMemo(
+    () => resolveWritableStoreId(activeStoreId, stores, defaultStoreId),
+    [activeStoreId, stores, defaultStoreId]
+  );
 
   const dataRef = useRef(data);
   const versionRef = useRef(0);
@@ -282,7 +376,7 @@ export function useStore(uid: string) {
     return () => window.clearInterval(interval);
   }, [uid]);
 
-  async function syncNow() {
+  const syncNow = useCallback(async () => {
     if (!uid) return;
     if (!navigator.onLine) {
       throw new Error(
@@ -307,7 +401,7 @@ export function useStore(uid: string) {
     setLastSync(now);
     saveLastSync(uid, now);
     setSyncStatus('synced');
-  }
+  }, [announceOfflineFlush, uid]);
 
   useEffect(() => {
     const online = () => {
@@ -337,7 +431,7 @@ export function useStore(uid: string) {
       window.removeEventListener('offline', offline);
       document.removeEventListener('visibilitychange', flushOnHide);
     };
-  });
+  }, [syncNow]);
 
   function mutate(
     updater: (current: StoreData) => StoreData,
@@ -359,37 +453,80 @@ export function useStore(uid: string) {
 
   const actions = useMemo(
     () => ({
-      addProduct: (item: Product) =>
-        mutate(
-          current => ({ ...current, products: [item, ...current.products] }),
-          { kind: 'product', id: item.id }
-        ),
-      addSale: (item: Sale) =>
-        mutate(
+      addProduct: (item: Product) => {
+        const stamped: Product = {
+          ...item,
+          storeId: item.storeId || writableStoreId || undefined
+        };
+        return mutate(
+          current => ({ ...current, products: [stamped, ...current.products] }),
+          { kind: 'product', id: stamped.id }
+        );
+      },
+      updateProduct: (item: Product) => {
+        const stamped: Product = {
+          ...item,
+          storeId: item.storeId || writableStoreId || undefined
+        };
+        return mutate(
           current => ({
             ...current,
-            sales: [item, ...current.sales],
             products: current.products.map(product =>
-              product.name.toLowerCase() === item.itemName.toLowerCase()
-                ? {
-                    ...product,
-                    stock: Math.max(0, product.stock - item.quantity)
-                  }
-                : product
+              product.id === stamped.id ? stamped : product
             )
           }),
-          { kind: 'sale', id: item.id }
-        ),
-      addExpense: (item: Expense) =>
-        mutate(
-          current => ({ ...current, expenses: [item, ...current.expenses] }),
-          { kind: 'expense', id: item.id }
-        ),
-      addDebt: (item: Debt) =>
-        mutate(
-          current => ({ ...current, debts: [item, ...current.debts] }),
-          { kind: 'debt', id: item.id }
-        ),
+          { kind: 'product', id: stamped.id }
+        );
+      },
+      addSale: (item: Sale) => {
+        const targetStoreId =
+          item.storeId || writableStoreId || defaultStoreId || '';
+        const stamped: Sale = {
+          ...item,
+          storeId: targetStoreId || undefined
+        };
+        return mutate(
+          current => ({
+            ...current,
+            sales: [stamped, ...current.sales],
+            products: current.products.map(product => {
+              const prodStore = resolveRecordStoreId(
+                product.storeId,
+                defaultStoreId
+              );
+              const sameStore = !targetStoreId || prodStore === targetStoreId;
+              return sameStore &&
+                product.name.toLowerCase() === stamped.itemName.toLowerCase()
+                ? {
+                    ...product,
+                    stock: Math.max(0, product.stock - stamped.quantity)
+                  }
+                : product;
+            })
+          }),
+          { kind: 'sale', id: stamped.id }
+        );
+      },
+      addExpense: (item: Expense) => {
+        const stamped: Expense = {
+          ...item,
+          storeId: item.storeId || writableStoreId || undefined
+        };
+        return mutate(
+          current => ({ ...current, expenses: [stamped, ...current.expenses] }),
+          { kind: 'expense', id: stamped.id }
+        );
+      },
+      addDebt: (item: Debt) => {
+        const stamped: Debt = {
+          ...item,
+          storeId: item.storeId || writableStoreId || undefined
+        };
+        return mutate(
+          current => ({ ...current, debts: [stamped, ...current.debts] }),
+          { kind: 'debt', id: stamped.id }
+        );
+      },
       addCustomer: (item: Customer) =>
         mutate(
           current => ({ ...current, customers: [item, ...current.customers] }),
@@ -405,11 +542,16 @@ export function useStore(uid: string) {
           }),
           { kind: 'customer', id: item.id }
         ),
-      addInvoice: (item: Invoice) =>
-        mutate(
-          current => ({ ...current, invoices: [item, ...current.invoices] }),
-          { kind: 'invoice', id: item.id }
-        ),
+      addInvoice: (item: Invoice) => {
+        const stamped: Invoice = {
+          ...item,
+          storeId: item.storeId || writableStoreId || undefined
+        };
+        return mutate(
+          current => ({ ...current, invoices: [stamped, ...current.invoices] }),
+          { kind: 'invoice', id: stamped.id }
+        );
+      },
       updateInvoice: (item: Invoice) =>
         mutate(
           current => ({
@@ -442,11 +584,18 @@ export function useStore(uid: string) {
       },
       syncNow
     }),
-    [syncStatus, uid]
+    [syncStatus, uid, writableStoreId, defaultStoreId]
   );
 
   return {
-    data,
+    data: scopedData,
+    allStoresData: data,
+    stores,
+    defaultStoreId,
+    activeStoreId,
+    writableStoreId,
+    setActiveStoreId,
+    refreshStores,
     profile,
     business,
     syncStatus,

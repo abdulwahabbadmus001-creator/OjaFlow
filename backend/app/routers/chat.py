@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from google import genai
 from google.genai import types
 
+from ..ai_provider import classify_gemini_error
 from ..config import get_settings
 from ..schemas import AudioTranscribeRequest, ChatRequest
 from ..security import AuthContext, current_auth_csrf, sanitize_text
@@ -15,8 +16,6 @@ router = APIRouter(
     prefix="/chat",
     tags=["OjaChat"],
 )
-
-settings = get_settings()
 
 logger = logging.getLogger(
     "ojaflow.ojachat"
@@ -101,13 +100,25 @@ def chat(
         current_auth_csrf
     ),
 ):
-    if not settings.gemini_api_key:
+    settings = get_settings()
+    api_key = (settings.gemini_api_key or "").strip()
+    model_name = (settings.gemini_model or "").strip()
+
+    if not api_key:
+        logger.warning("OjaChat unavailable: category=missing_api_key")
         raise HTTPException(
             status_code=503,
             detail=(
-                "OjaChat's online assistant is "
-                "not configured yet."
+                "OjaChat's online assistant is not configured on the server yet. "
+                "You can still ask about your saved OjaFlow records."
             ),
+        )
+
+    if not model_name:
+        logger.warning("OjaChat unavailable: category=missing_model")
+        raise HTTPException(
+            status_code=503,
+            detail="OjaChat's AI model is not configured on the server yet.",
         )
 
     business = json.dumps(
@@ -174,13 +185,11 @@ Never invent business figures that are not present in the supplied data.
 """.strip()
 
     try:
-        client = genai.Client(
-            api_key=settings.gemini_api_key
-        )
+        client = genai.Client(api_key=api_key)
 
         response = (
             client.models.generate_content(
-                model=settings.gemini_model,
+                model=model_name,
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM,
@@ -202,19 +211,27 @@ Never invent business figures that are not present in the supplied data.
             "reply": reply
         }
 
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.exception(
-            "OjaChat Gemini request failed: %s",
+        http_status, category, safe_detail = classify_gemini_error(
             exc,
+            default_detail=(
+                "OjaChat's online assistant could not respond right now. "
+                "Please try again shortly."
+            ),
+        )
+        logger.warning(
+            "OjaChat Gemini request failed: category=%s error_type=%s model=%s status=%s",
+            category,
+            type(exc).__name__,
+            model_name,
+            http_status,
         )
 
         raise HTTPException(
-            status_code=502,
-            detail=(
-                "OjaChat's online assistant is "
-                "temporarily unavailable. "
-                "Please try again shortly."
-            ),
+            status_code=http_status,
+            detail=safe_detail,
         ) from exc
 
 
@@ -229,7 +246,10 @@ def transcribe_audio(
     Ignores background market noise, chatter, generator hum, and traffic,
     transcribing only the primary speaker's foreground voice.
     """
-    if not settings.gemini_api_key:
+    settings = get_settings()
+    api_key = (settings.gemini_api_key or "").strip()
+    model_name = (settings.gemini_model or "").strip()
+    if not api_key or not model_name:
         raise HTTPException(
             status_code=503,
             detail="AI voice transcription is not configured.",
@@ -256,9 +276,9 @@ def transcribe_audio(
     mime = (payload.mimeType or "audio/webm").split(";")[0].strip()
 
     try:
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model=settings.gemini_model,
+            model=model_name,
             contents=[
                 types.Part.from_bytes(data=raw_bytes, mime_type=mime),
                 (
