@@ -54,6 +54,8 @@ export interface UserProfile {
 
   businessProfileCompleted: boolean;
 
+  gettingStartedSeenAt?: string | null;
+
   securityQuestion?: string;
 }
 
@@ -64,6 +66,16 @@ export interface BusinessProfile {
   phone: string;
   address: string;
   currency: string;
+  logoUrl?: string;
+}
+
+export interface DocumentBrandingSnapshot {
+  businessName: string;
+  category?: string;
+  phone?: string;
+  address?: string;
+  logoUrl?: string;
+  capturedAt: string;
 }
 
 
@@ -80,7 +92,17 @@ export interface Product {
 
   reorderLevel: number;
 
+  expiryDate?: string;
+
+  barcode?: string;
+
+  imageUrl?: string;
+
+  storeId?: string;
+
   createdAt: string;
+
+  updatedAt?: string;
 }
 
 
@@ -101,6 +123,10 @@ export interface Sale {
 
   customerId?: string;
 
+  brandingSnapshot?: DocumentBrandingSnapshot;
+
+  storeId?: string;
+
   createdAt: string;
 }
 
@@ -113,6 +139,8 @@ export interface Expense {
   description: string;
 
   amount: number;
+
+  storeId?: string;
 
   createdAt: string;
 }
@@ -132,6 +160,8 @@ export interface Debt {
   paid: number;
 
   dueDate?: string;
+
+  storeId?: string;
 
   createdAt: string;
 }
@@ -190,6 +220,10 @@ export interface Invoice {
 
   note?: string;
 
+  brandingSnapshot?: DocumentBrandingSnapshot;
+
+  storeId?: string;
+
   createdAt: string;
 }
 
@@ -219,13 +253,102 @@ export interface NotificationPreferences {
   syncProblems: boolean;
 }
 
+export interface InventoryPreferences {
+  expiryWarningDays: number;
+}
+
 
 export type AppSection =
   | 'home'
   | 'sales'
+  | 'expenses'
   | 'inventory'
   | 'debts'
+  | 'customers'
+  | 'invoices'
+  | 'tax'
+  | 'stores'
+  | 'auditors'
   | 'more';
+
+export type StoreSelection = 'all' | string;
+
+export interface StorePermissions {
+  view: boolean;
+  sales: boolean;
+  expenses: boolean;
+  inventory: boolean;
+  debts: boolean;
+  reports: boolean;
+  settings: boolean;
+}
+
+export interface BusinessStore {
+  id: string;
+  businessId?: string | null;
+  name: string;
+  code: string;
+  address: string;
+  phone: string;
+  isDefault: boolean;
+  isActive: boolean;
+  role: 'owner' | 'manager' | string;
+  permissions: StorePermissions;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface StoreMember {
+  id: string;
+  storeId: string;
+  memberUserId: string;
+  memberName: string;
+  memberOjaTag: string;
+  role: string;
+  permissions: StorePermissions;
+  createdAt?: string | null;
+}
+
+export type AuditorScopeType = 'stores' | 'business';
+export type AuditorGrantStatus = 'pending' | 'active' | 'revoked' | 'declined';
+
+export interface AuditorAccessGrant {
+  id: string;
+  ownerUserId: string;
+  businessName: string;
+  auditorUserId: string;
+  auditorName: string;
+  auditorOjaTag: string;
+  role: 'auditor';
+  readOnly: true;
+  scopeType: AuditorScopeType;
+  storeIds: string[];
+  authorizedStores: Array<{ id: string; name: string; code: string }>;
+  allowExports: boolean;
+  status: AuditorGrantStatus;
+  createdAt?: string | null;
+  acceptedAt?: string | null;
+  revokedAt?: string | null;
+}
+
+export interface AccessAuditEvent {
+  id: string;
+  grantId?: string | null;
+  actorUserId?: string | null;
+  eventType: string;
+  scopeSummary: string;
+  outcome: 'allowed' | 'denied' | string;
+  createdAt?: string | null;
+}
+
+export interface AuditorWorkspacePayload {
+  readOnly: true;
+  role: 'auditor';
+  business: BusinessProfile | null;
+  grant: AuditorAccessGrant;
+  authorizedStores: BusinessStore[];
+  data: StoreData;
+}
 
 export interface UserNotificationItem {
   id: string;
@@ -303,4 +426,44 @@ export interface SystemBroadcastItem {
   isActive: boolean;
   updatedBy?: string;
   updatedAt?: string | null;
+}
+
+export type AiRecordCategory = 'sale' | 'expense' | 'inventory' | 'debt_payment';
+
+export interface AiParsedRecordDraft {
+  category: AiRecordCategory;
+  itemName?: string | null;
+  quantity?: number | null;
+  unitPrice?: number | null;
+  computedTotal?: number | null;
+  paymentMethod?: PaymentMethod | null;
+  customerName?: string | null;
+  expenseCategory?: 'Transport' | 'Supplies' | 'Rent' | 'Utilities' | 'Salary' | 'Other' | null;
+  description?: string | null;
+  amount?: number | null;
+  transactionDate?: string | null;
+  inventoryAction?: 'add_product' | 'restock' | 'adjust_stock' | null;
+  productCategory?: string | null;
+  costPrice?: number | null;
+  sellingPrice?: number | null;
+  stockDelta?: number | null;
+  matchedProductName?: string | null;
+  matchedDebtName?: string | null;
+  debtType?: DebtType | null;
+  explicitFields: string[];
+  inferredFields: string[];
+  missingFields: string[];
+  warnings: string[];
+}
+
+export interface AiProductRecognitionDraft {
+  productName?: string | null;
+  brandOrText?: string | null;
+  category?: string | null;
+  packageSize?: string | null;
+  possibleMatchName?: string | null;
+  confidence: 'high' | 'medium' | 'low';
+  uncertainFields: string[];
+  notes: string[];
+  requiresReview: boolean;
 }

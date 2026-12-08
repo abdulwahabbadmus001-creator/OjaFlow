@@ -257,6 +257,7 @@ class ProfilePayload(BaseModel):
     preferredLanguage: Language = "en"
     onboardingCompleted: bool = False
     businessProfileCompleted: bool = False
+    gettingStartedSeenAt: str | None = None
     securityQuestion: str | None = None
 
     @field_validator("firstName", "lastName")
@@ -279,10 +280,18 @@ class BusinessPayload(BaseModel):
     phone: str
     address: str
     currency: str = "NGN"
+    logoUrl: str | None = None
 
     @field_validator("businessName", "category", "phone", "address", "currency")
     @classmethod
     def _clean_business_field(cls, v: str) -> str:
+        return sanitize_text(v, 255)
+
+    @field_validator("logoUrl")
+    @classmethod
+    def _clean_logo_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         return sanitize_text(v, 255)
 
 

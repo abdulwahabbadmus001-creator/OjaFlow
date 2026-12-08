@@ -1,12 +1,9 @@
-const CACHE_NAME = 'ojaflow-pwa-v8';
+const CACHE_NAME = 'ojaflow-pwa-v9';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/ojaflow-of.svg?v=2',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png'
+  '/ojaflow-of.svg?v=3'
 ];
 
 self.addEventListener('install', event => {

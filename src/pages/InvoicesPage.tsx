@@ -1,20 +1,25 @@
-import { useState } from 'react';
-import { CheckCircle2, Download, Plus, Printer, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Download, Plus, Printer, Search, Send } from 'lucide-react';
 import type {
   BusinessProfile,
   Customer,
   Invoice,
   InvoiceLine,
-  LanguagePreference
+  LanguagePreference,
+  StoreData
 } from '../types';
 import { money, todayISO, uid } from '../lib/format';
+import { createBrandingSnapshot } from '../lib/documents';
+import Modal from '../components/Modal';
 import { useI18n } from '../lib/i18n';
 
 export function InvoiceForm({
+  business,
   customers,
   initialCustomerId,
   onCreate
 }: {
+  business?: BusinessProfile;
   customers: Customer[];
   initialCustomerId: string;
   onCreate: (invoice: Invoice) => void;
@@ -55,7 +60,8 @@ export function InvoiceForm({
           status: 'draft',
           dueDate: String(form.get('dueDate') || '') || undefined,
           note: String(form.get('note') || '').trim() || undefined,
-          createdAt: todayISO()
+          createdAt: todayISO(),
+          brandingSnapshot: business ? createBrandingSnapshot(business) : undefined
         };
         onCreate(invoice);
       }}
@@ -172,87 +178,163 @@ export function InvoiceForm({
 
 export default function InvoicesPage({
   invoices,
+  data,
   business,
   language,
+  addInvoice,
   onUpdate
 }: {
-  invoices: Invoice[];
+  invoices?: Invoice[];
+  data?: StoreData;
   business: BusinessProfile;
   language: LanguagePreference;
+  addInvoice?: (invoice: Invoice) => void;
   onUpdate: (invoice: Invoice) => void;
 }) {
   const { tr, locale } = useI18n();
-  if (!invoices.length) {
-    return (
-      <div className="empty-state">
-        {tr('Create an invoice for a customer and it will appear here.')}
-      </div>
-    );
-  }
+  const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [initialCustomerId, setInitialCustomerId] = useState('');
+
+  useEffect(() => {
+    const requestedCustomer = sessionStorage.getItem('ojaflow:invoice-customer');
+    if (requestedCustomer) {
+      sessionStorage.removeItem('ojaflow:invoice-customer');
+      setInitialCustomerId(requestedCustomer);
+      setCreating(true);
+    }
+  }, []);
+
+  const list = invoices || data?.invoices || [];
+  const lower = query.toLowerCase();
+  const filtered = list.filter(inv =>
+    `${inv.invoiceNumber} ${inv.customerName}`.toLowerCase().includes(lower)
+  );
 
   return (
-    <div className="invoice-list">
-      {invoices.map(invoice => (
-        <article className="invoice-card" key={invoice.id}>
-          <div className="invoice-card-top">
-            <div>
-              <span className="eyebrow">{invoice.invoiceNumber}</span>
-              <h3>{invoice.customerName}</h3>
-              <small>
-                {new Date(invoice.createdAt).toLocaleDateString(locale)}
-              </small>
-            </div>
-            <span className={`invoice-status ${invoice.status}`}>
-              {tr(invoice.status)}
-            </span>
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">{tr('BILLING & DOCUMENTS')}</span>
+          <h1>{tr('Invoices')}</h1>
+          <p>{tr('Create, share, print, and track customer invoices.')}</p>
+        </div>
+        {addInvoice && data && (
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => {
+              setInitialCustomerId('');
+              setCreating(true);
+            }}
+          >
+            <Plus size={18} /> {tr('Create invoice')}
+          </button>
+        )}
+      </header>
+
+      <div className="panel">
+        <div className="table-toolbar">
+          <div className="search">
+            <Search size={18} />
+            <input
+              placeholder={tr('Search invoices')}
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
           </div>
-          <strong className="invoice-total">{money(invoice.total)}</strong>
-          <div className="invoice-actions">
-            <button
-              className="secondary-btn compact whatsapp-btn"
-              onClick={() => {
-                void import('../lib/documents').then(({ invoiceWhatsAppUrl }) => {
-                  window.open(
-                    invoiceWhatsAppUrl(invoice, business, language),
-                    '_blank',
-                    'noopener,noreferrer'
-                  );
-                });
-              }}
-            >
-              <Send size={16} /> {tr('Share via WhatsApp')}
-            </button>
-            <button
-              className="secondary-btn compact"
-              onClick={() => {
-                void import('../lib/documents').then(({ printInvoice }) => {
-                  printInvoice(business, invoice, language);
-                });
-              }}
-            >
-              <Printer size={16} /> {tr('Print / PDF')}
-            </button>
-            <button
-              className="secondary-btn compact"
-              onClick={() => {
-                void import('../lib/documents').then(({ downloadInvoice }) => {
-                  downloadInvoice(business, invoice, language);
-                });
-              }}
-            >
-              <Download size={16} /> {tr('Download')}
-            </button>
-            {invoice.status !== 'paid' && (
-              <button
-                className="primary-btn compact"
-                onClick={() => onUpdate({ ...invoice, status: 'paid' })}
-              >
-                <CheckCircle2 size={16} /> {tr('Mark paid')}
-              </button>
-            )}
+        </div>
+
+        {!filtered.length ? (
+          <div className="empty-state">
+            {tr('Create an invoice for a customer and it will appear here.')}
           </div>
-        </article>
-      ))}
-    </div>
+        ) : (
+          <div className="invoice-list">
+            {filtered.map(invoice => (
+              <article className="invoice-card" key={invoice.id}>
+                <div className="invoice-card-top">
+                  <div>
+                    <span className="eyebrow">{invoice.invoiceNumber}</span>
+                    <h3>{invoice.customerName}</h3>
+                    <small>
+                      {new Date(invoice.createdAt).toLocaleDateString(locale)}
+                    </small>
+                  </div>
+                  <span className={`invoice-status ${invoice.status}`}>
+                    {tr(invoice.status)}
+                  </span>
+                </div>
+                <strong className="invoice-total">{money(invoice.total)}</strong>
+                <div className="invoice-actions">
+                  <button
+                    className="secondary-btn compact whatsapp-btn"
+                    onClick={() => {
+                      void import('../lib/documents').then(({ invoiceWhatsAppUrl }) => {
+                        window.open(
+                          invoiceWhatsAppUrl(invoice, business, language),
+                          '_blank',
+                          'noopener,noreferrer'
+                        );
+                      });
+                    }}
+                  >
+                    <Send size={16} /> {tr('Share via WhatsApp')}
+                  </button>
+                  <button
+                    className="secondary-btn compact"
+                    onClick={() => {
+                      void import('../lib/documents').then(({ printInvoice }) => {
+                        printInvoice(business, invoice, language);
+                      });
+                    }}
+                  >
+                    <Printer size={16} /> {tr('Print / PDF')}
+                  </button>
+                  <button
+                    className="secondary-btn compact"
+                    onClick={() => {
+                      void import('../lib/documents').then(({ downloadInvoice }) => {
+                        downloadInvoice(business, invoice, language);
+                      });
+                    }}
+                  >
+                    <Download size={16} /> {tr('Download')}
+                  </button>
+                  {invoice.status !== 'paid' && (
+                    <button
+                      className="primary-btn compact"
+                      onClick={() => onUpdate({ ...invoice, status: 'paid' })}
+                    >
+                      <CheckCircle2 size={16} /> {tr('Mark paid')}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {creating && addInvoice && data && (
+        <Modal
+          title={tr('Create professional invoice')}
+          onClose={() => setCreating(false)}
+        >
+          <InvoiceForm
+            business={business}
+            customers={data.customers}
+            initialCustomerId={initialCustomerId}
+            onCreate={invoice => {
+              addInvoice(invoice);
+              setCreating(false);
+              void import('../lib/documents').then(({ printInvoice }) => {
+                printInvoice(business, invoice, language);
+              });
+            }}
+          />
+        </Modal>
+      )}
+    </>
   );
 }

@@ -1,9 +1,14 @@
 import type {
   BusinessProfile,
+  InventoryPreferences,
   NotificationPreferences,
   StoreData,
   UserProfile
 } from '../types';
+import {
+  DEFAULT_EXPIRY_WARNING_DAYS,
+  normalizeExpiryWarningDays
+} from './inventory';
 
 const emptyStore: StoreData = {
   products: [],
@@ -363,6 +368,44 @@ export function saveNotifications(
     key(uid, 'notifications'),
     JSON.stringify(preferences)
   );
+}
+
+export const defaultInventoryPreferences: InventoryPreferences = {
+  expiryWarningDays: DEFAULT_EXPIRY_WARNING_DAYS
+};
+
+export function loadInventoryPreferences(
+  uid: string
+): InventoryPreferences {
+  if (!uid) return { ...defaultInventoryPreferences };
+  const raw = localStorage.getItem(key(uid, 'inventory-prefs'));
+  if (!raw) {
+    return { ...defaultInventoryPreferences };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<InventoryPreferences>;
+    return {
+      expiryWarningDays: normalizeExpiryWarningDays(parsed.expiryWarningDays)
+    };
+  } catch {
+    return { ...defaultInventoryPreferences };
+  }
+}
+
+export function saveInventoryPreferences(
+  uid: string,
+  preferences: InventoryPreferences
+): InventoryPreferences {
+  const normalized: InventoryPreferences = {
+    expiryWarningDays: normalizeExpiryWarningDays(preferences.expiryWarningDays)
+  };
+  if (uid) {
+    localStorage.setItem(
+      key(uid, 'inventory-prefs'),
+      JSON.stringify(normalized)
+    );
+  }
+  return normalized;
 }
 
 export interface QueuedOfflineMutation {

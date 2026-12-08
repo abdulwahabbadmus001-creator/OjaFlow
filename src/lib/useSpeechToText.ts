@@ -84,6 +84,18 @@ declare global {
 
 export type SpeechToastKind = 'permission' | 'unsupported' | 'info';
 
+export type SpeechStatus =
+  | 'idle'
+  | 'initializing'
+  | 'listening'
+  | 'processing'
+  | 'completed'
+  | 'error';
+
+export const NO_SPEECH_TIMEOUT_MS = 6500;
+export const POST_SPEECH_SILENCE_MS = 2800;
+export const MAX_AUTO_RESTARTS_PER_SESSION = 1;
+
 export interface SpeechToast {
   kind: SpeechToastKind;
   title: string;
@@ -586,12 +598,12 @@ function pickBestAlternative(result: SpeechRecognitionResultLike): {
 
 /**
  * Deduplicates cumulative transcripts emitted by mobile Android Chrome
- * when `continuous = true` or across rapid result segments.
+ * when `continuous = true`, including suffix-prefix word overlap across segments.
  */
-function mergeCumulativeSegments(segments: string[]): string {
+export function mergeCumulativeSegments(segments: string[]): string {
   const cleaned: string[] = [];
   for (const rawSeg of segments) {
-    const seg = rawSeg.trim();
+    const seg = rawSeg.trim().replace(/\s+/g, ' ');
     if (!seg) continue;
     if (cleaned.length === 0) {
       cleaned.push(seg);
@@ -604,9 +616,32 @@ function mergeCumulativeSegments(segments: string[]): string {
     // If Android Chrome emits a cumulative superset of the previous final segment, replace it
     if (segLower.startsWith(prevLower)) {
       cleaned[cleaned.length - 1] = seg;
-    } else if (prevLower.startsWith(segLower)) {
-      // Ignore redundant subset
       continue;
+    }
+    if (prevLower.startsWith(segLower) || prevLower.endsWith(segLower)) {
+      // Ignore redundant subset or repeated tail
+      continue;
+    }
+
+    // Detect suffix-prefix word overlap (e.g. "bags of rice" + "of rice for 30000")
+    const prevWords = prev.split(' ');
+    const segWords = seg.split(' ');
+    const maxOverlap = Math.min(prevWords.length, segWords.length);
+    let overlap = 0;
+    for (let k = maxOverlap; k >= 1; k -= 1) {
+      const prevTail = prevWords.slice(prevWords.length - k).join(' ').toLowerCase();
+      const segHead = segWords.slice(0, k).join(' ').toLowerCase();
+      if (prevTail === segHead) {
+        overlap = k;
+        break;
+      }
+    }
+
+    if (overlap > 0) {
+      const remainder = segWords.slice(overlap).join(' ');
+      if (remainder) {
+        cleaned[cleaned.length - 1] = `${prev} ${remainder}`;
+      }
     } else {
       cleaned.push(seg);
     }
@@ -681,10 +716,14 @@ export function useSpeechToText({
   onTranscriptChange: (nextText: string) => void;
   onSpeechEnd?: () => void;
 }) {
+  const [selectedLanguage, setSelectedLanguage] =
+    useState<LanguagePreference>(language);
+  const [status, setStatus] = useState<SpeechStatus>('idle');
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceLevel, setVoiceLevel] = useState(0);
   const [interimTranscript, setInterimTranscript] = useState('');
+  const [lowConfidenceWarning, setLowConfidenceWarning] = useState(false);
   const [activeLocale, setActiveLocale] = useState<string>(
     SPEECH_LANG_MAP[language] || 'en-NG'
   );
@@ -694,12 +733,16 @@ export function useSpeechToText({
   );
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const sessionIdRef = useRef<number>(0);
   const userStoppedRef = useRef<boolean>(false);
+  const restartCountRef = useRef<number>(0);
+  const hasCapturedSpeechRef = useRef<boolean>(false);
   const baseTextRef = useRef<string>('');
   const priorEpochsTextRef = useRef<string>('');
   const currentEpochTextRef = useRef<string>('');
   const fallbackAttemptedRef = useRef<boolean>(false);
   const silenceTimerRef = useRef<number | null>(null);
+  const noSpeechTimerRef = useRef<number | null>(null);
   const levelDecayTimerRef = useRef<number | null>(null);
 
   const onTranscriptChangeRef = useRef(onTranscriptChange);
@@ -714,13 +757,18 @@ export function useSpeechToText({
   }, [onSpeechEnd]);
 
   useEffect(() => {
-    setActiveLocale(SPEECH_LANG_MAP[language] || 'en-NG');
+    setSelectedLanguage(language);
   }, [language]);
 
+  useEffect(() => {
+    setActiveLocale(SPEECH_LANG_MAP[selectedLanguage] || 'en-NG');
+  }, [selectedLanguage]);
+
   const isSupported = Boolean(getSpeechRecognitionConstructor());
-  const speechLang = SPEECH_LANG_MAP[language] || 'en-NG';
-  const speechLangLabel = SPEECH_LANG_LABELS[language] || SPEECH_LANG_LABELS.en;
-  const copy = SPEECH_COPY[language] || SPEECH_COPY.en;
+  const speechLang = SPEECH_LANG_MAP[selectedLanguage] || 'en-NG';
+  const speechLangLabel =
+    SPEECH_LANG_LABELS[selectedLanguage] || SPEECH_LANG_LABELS.en;
+  const copy = SPEECH_COPY[selectedLanguage] || SPEECH_COPY.en;
 
   useEffect(() => {
     const mediaQuery = window.matchMedia?.('(display-mode: standalone)');
@@ -744,6 +792,10 @@ export function useSpeechToText({
       window.clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
     }
+    if (noSpeechTimerRef.current) {
+      window.clearTimeout(noSpeechTimerRef.current);
+      noSpeechTimerRef.current = null;
+    }
     if (levelDecayTimerRef.current) {
       window.clearInterval(levelDecayTimerRef.current);
       levelDecayTimerRef.current = null;
@@ -751,24 +803,29 @@ export function useSpeechToText({
     setVoiceLevel(0);
   }, []);
 
+  const detachAndAbort = useCallback((instance: SpeechRecognitionInstance | null) => {
+    if (!instance) return;
+    try {
+      instance.onstart = null;
+      instance.onspeechstart = null;
+      instance.onresult = null;
+      instance.onerror = null;
+      instance.onend = null;
+      instance.abort();
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
+      sessionIdRef.current += 1;
       userStoppedRef.current = true;
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.onstart = null;
-          recognitionRef.current.onresult = null;
-          recognitionRef.current.onerror = null;
-          recognitionRef.current.onend = null;
-          recognitionRef.current.abort();
-        } catch {
-          // ignore
-        }
-        recognitionRef.current = null;
-      }
+      detachAndAbort(recognitionRef.current);
+      recognitionRef.current = null;
       clearTimers();
     };
-  }, [clearTimers]);
+  }, [clearTimers, detachAndAbort]);
 
   const pulseVoiceActivity = useCallback((intensity = 68) => {
     setVoiceLevel(Math.min(100, Math.max(22, intensity)));
@@ -778,39 +835,64 @@ export function useSpeechToText({
     setToast(null);
   }, []);
 
-  const finalizeAndStop = useCallback(() => {
-    userStoppedRef.current = true;
-    const instance = recognitionRef.current;
-    if (instance) {
+  const finalizeAndStop = useCallback(
+    (nextStatus?: SpeechStatus) => {
+      sessionIdRef.current += 1;
+      userStoppedRef.current = true;
+      const instance = recognitionRef.current;
       recognitionRef.current = null;
-      try {
-        instance.onend = null;
-        instance.stop();
-      } catch {
+      if (instance) {
         try {
-          instance.abort();
+          instance.onstart = null;
+          instance.onspeechstart = null;
+          instance.onresult = null;
+          instance.onerror = null;
+          instance.onend = null;
+          instance.stop();
         } catch {
-          // ignore
+          detachAndAbort(instance);
         }
       }
-    }
 
-    clearTimers();
-    setIsListening(false);
-    setIsTranscribing(false);
-    setInterimTranscript('');
-    onSpeechEndRef.current?.();
-  }, [clearTimers]);
+      clearTimers();
+      setIsListening(false);
+      setIsTranscribing(false);
+      setInterimTranscript('');
+      setStatus(
+        nextStatus || (hasCapturedSpeechRef.current ? 'completed' : 'idle')
+      );
+      onSpeechEndRef.current?.();
+    },
+    [clearTimers, detachAndAbort]
+  );
 
   const stopListening = useCallback(() => {
     finalizeAndStop();
   }, [finalizeAndStop]);
+
+  const cancelListening = useCallback(() => {
+    sessionIdRef.current += 1;
+    userStoppedRef.current = true;
+    const instance = recognitionRef.current;
+    recognitionRef.current = null;
+    detachAndAbort(instance);
+    clearTimers();
+    setIsListening(false);
+    setIsTranscribing(false);
+    setInterimTranscript('');
+    setLowConfidenceWarning(false);
+    setStatus('idle');
+    // Restore original text from before this cancelled session so incidental speech is discarded
+    onTranscriptChangeRef.current(baseTextRef.current);
+    onSpeechEndRef.current?.();
+  }, [clearTimers, detachAndAbort]);
 
   const launchRecognizer = useCallback(
     (langCode: string, currentInputText: string, isAutoRestart = false) => {
       const Ctor = getSpeechRecognitionConstructor();
       if (!Ctor) {
         playAudioCue('error');
+        setStatus('error');
         setToast({
           kind: 'unsupported',
           title: copy.unsupportedTitle,
@@ -820,35 +902,33 @@ export function useSpeechToText({
         return;
       }
 
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.onend = null;
-          recognitionRef.current.abort();
-        } catch {
-          // ignore
-        }
-        recognitionRef.current = null;
-      }
+      detachAndAbort(recognitionRef.current);
+      recognitionRef.current = null;
+
+      const activeSessionId = isAutoRestart
+        ? sessionIdRef.current
+        : sessionIdRef.current + 1;
+      sessionIdRef.current = activeSessionId;
 
       const recognition = new Ctor();
       recognitionRef.current = recognition;
 
       recognition.lang = langCode;
       setActiveLocale(langCode);
-
-      // Request up to 5 acoustic alternatives so `pickBestAlternative` can score
-      // Nigerian market vocabulary, products, and numbers accurately.
       recognition.maxAlternatives = 5;
       recognition.interimResults = true;
-
-      // Enable continuous mode so there is zero restart gap mid-sentence.
-      // (We use `mergeCumulativeSegments` below so mobile Android Chrome never duplicates text.)
       recognition.continuous = true;
 
       if (!isAutoRestart) {
         baseTextRef.current = currentInputText.trim();
         priorEpochsTextRef.current = '';
         currentEpochTextRef.current = '';
+        hasCapturedSpeechRef.current = false;
+        restartCountRef.current = 0;
+        setLowConfidenceWarning(false);
+        setInterimTranscript('');
+        setToast(null);
+        setStatus('initializing');
       } else if (currentEpochTextRef.current) {
         priorEpochsTextRef.current = mergeCumulativeSegments([
           priorEpochsTextRef.current,
@@ -857,13 +937,35 @@ export function useSpeechToText({
         currentEpochTextRef.current = '';
       }
 
+      const armNoSpeechTimeout = () => {
+        if (noSpeechTimerRef.current) {
+          window.clearTimeout(noSpeechTimerRef.current);
+        }
+        noSpeechTimerRef.current = window.setTimeout(() => {
+          if (
+            sessionIdRef.current === activeSessionId &&
+            !userStoppedRef.current &&
+            !hasCapturedSpeechRef.current
+          ) {
+            playAudioCue('error');
+            setToast({
+              kind: 'info',
+              title: copy.noSpeechTitle,
+              message: copy.noSpeechMessage
+            });
+            finalizeAndStop('idle');
+          }
+        }, NO_SPEECH_TIMEOUT_MS);
+      };
+
       recognition.onstart = () => {
+        if (sessionIdRef.current !== activeSessionId) return;
         setIsListening(true);
+        setStatus('listening');
         if (!isAutoRestart) {
-          setInterimTranscript('');
-          setToast(null);
           playAudioCue('start');
           pulseVoiceActivity(30);
+          armNoSpeechTimeout();
 
           if (levelDecayTimerRef.current) {
             window.clearInterval(levelDecayTimerRef.current);
@@ -875,15 +977,18 @@ export function useSpeechToText({
       };
 
       recognition.onspeechstart = () => {
+        if (sessionIdRef.current !== activeSessionId) return;
         pulseVoiceActivity(72);
       };
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
+        if (sessionIdRef.current !== activeSessionId || userStoppedRef.current) {
+          return;
+        }
         const finalSegments: string[] = [];
         const interimSegments: string[] = [];
+        let sawLowConfidence = false;
 
-        // Traverse all results in the current recognition epoch and deduplicate
-        // cumulative Android Chrome segments while rejecting background noise fillers.
         for (let i = 0; i < event.results.length; i += 1) {
           const result = event.results[i];
           const { transcript, confidence } = pickBestAlternative(result);
@@ -893,12 +998,14 @@ export function useSpeechToText({
           const isNoiseFiller = NOISE_FILLER_RE.test(trimmed);
 
           if (result.isFinal) {
-            // Reject single-syllable background noise hallucinations
             if (isNoiseFiller && trimmed.length <= 4) {
               continue;
             }
             if (confidence > 0 && confidence < 0.22 && trimmed.length <= 3) {
               continue;
+            }
+            if (confidence > 0 && confidence < 0.55) {
+              sawLowConfidence = true;
             }
             finalSegments.push(sharpenTraderTranscript(trimmed));
           } else if (!isNoiseFiller) {
@@ -915,8 +1022,10 @@ export function useSpeechToText({
 
         currentEpochTextRef.current = epochFinal;
         setInterimTranscript(cleanInterim);
+        if (sawLowConfidence) {
+          setLowConfidenceWarning(true);
+        }
 
-        // Pulse the visual voice meter proportional to active speech
         pulseVoiceActivity(cleanInterim ? 88 : epochFinal ? 65 : 32);
 
         const fullSessionText = sharpenTraderTranscript(
@@ -926,36 +1035,42 @@ export function useSpeechToText({
           ])
         );
 
-        const combined = [baseTextRef.current, fullSessionText, cleanInterim]
-          .filter(Boolean)
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        if (fullSessionText || cleanInterim) {
+          hasCapturedSpeechRef.current = true;
+          if (noSpeechTimerRef.current) {
+            window.clearTimeout(noSpeechTimerRef.current);
+            noSpeechTimerRef.current = null;
+          }
+        }
+
+        const combined = mergeCumulativeSegments(
+          [baseTextRef.current, fullSessionText, cleanInterim].filter(Boolean)
+        );
 
         onTranscriptChangeRef.current(combined);
 
-        // Once speech has been captured, auto-complete after 4.0 seconds of silence
+        // Auto-complete promptly after natural pause so mic never stays open in background
         if (fullSessionText || cleanInterim) {
           if (silenceTimerRef.current) {
             window.clearTimeout(silenceTimerRef.current);
           }
           silenceTimerRef.current = window.setTimeout(() => {
             if (
+              sessionIdRef.current === activeSessionId &&
               !userStoppedRef.current &&
-              (priorEpochsTextRef.current || currentEpochTextRef.current)
+              hasCapturedSpeechRef.current
             ) {
               playAudioCue('stop');
-              finalizeAndStop();
+              finalizeAndStop('completed');
             }
-          }, 4000);
+          }, POST_SPEECH_SILENCE_MS);
         }
       };
 
       recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+        if (sessionIdRef.current !== activeSessionId) return;
         const errorCode = (event.error || '').toLowerCase();
 
-        // Seamless fallback to Nigerian English ('en-NG') if the device OS
-        // does not have an offline/online pack for pcm-NG, yo-NG, ha-NG, or ig-NG
         if (
           (errorCode === 'language-not-supported' ||
             errorCode === 'bad-grammar') &&
@@ -963,18 +1078,8 @@ export function useSpeechToText({
           !fallbackAttemptedRef.current
         ) {
           fallbackAttemptedRef.current = true;
-          try {
-            recognition.onend = null;
-            recognition.abort();
-          } catch {
-            // ignore
-          }
+          detachAndAbort(recognition);
           launchRecognizer('en-NG', baseTextRef.current, true);
-          return;
-        }
-
-        // Ignore transient 'no-speech' events while the trader is still holding the session open
-        if (errorCode === 'no-speech' && !userStoppedRef.current) {
           return;
         }
 
@@ -982,10 +1087,23 @@ export function useSpeechToText({
           return;
         }
 
+        if (errorCode === 'no-speech') {
+          if (!hasCapturedSpeechRef.current) {
+            setToast({
+              kind: 'info',
+              title: copy.noSpeechTitle,
+              message: copy.noSpeechMessage
+            });
+          }
+          finalizeAndStop(hasCapturedSpeechRef.current ? 'completed' : 'idle');
+          return;
+        }
+
         userStoppedRef.current = true;
         clearTimers();
         setIsListening(false);
         setInterimTranscript('');
+        setStatus('error');
         playAudioCue('error');
 
         if (
@@ -1023,9 +1141,14 @@ export function useSpeechToText({
       };
 
       recognition.onend = () => {
-        // If the browser/mobile OS closed the recognition epoch due to a brief pause
-        // and the trader hasn't tapped Done yet, seamlessly continue listening
-        if (!userStoppedRef.current) {
+        if (sessionIdRef.current !== activeSessionId) return;
+        // Bounded continuation: at most 1 restart ONLY if speech was already captured
+        if (
+          !userStoppedRef.current &&
+          hasCapturedSpeechRef.current &&
+          restartCountRef.current < MAX_AUTO_RESTARTS_PER_SESSION
+        ) {
+          restartCountRef.current += 1;
           try {
             launchRecognizer(langCode, baseTextRef.current, true);
             return;
@@ -1033,7 +1156,7 @@ export function useSpeechToText({
             // fall through to finalize
           }
         }
-        finalizeAndStop();
+        finalizeAndStop(hasCapturedSpeechRef.current ? 'completed' : 'idle');
       };
 
       try {
@@ -1043,6 +1166,7 @@ export function useSpeechToText({
         clearTimers();
         setIsListening(false);
         setInterimTranscript('');
+        setStatus('error');
         playAudioCue('error');
         setToast({
           kind: 'permission',
@@ -1057,6 +1181,7 @@ export function useSpeechToText({
     [
       clearTimers,
       copy,
+      detachAndAbort,
       finalizeAndStop,
       isStandalonePwa,
       pulseVoiceActivity
@@ -1068,12 +1193,17 @@ export function useSpeechToText({
       if (typeof window === 'undefined') {
         return;
       }
+      // Prevent concurrent recognition sessions from rapid double clicks
+      if (status === 'initializing' || isListening) {
+        return;
+      }
 
       const isLocalhost =
         window.location.hostname === 'localhost' ||
         window.location.hostname === '127.0.0.1';
       if (!window.isSecureContext && !isLocalhost) {
         playAudioCue('error');
+        setStatus('error');
         setToast({
           kind: 'permission',
           title: copy.insecureTitle,
@@ -1086,6 +1216,7 @@ export function useSpeechToText({
       const Ctor = getSpeechRecognitionConstructor();
       if (!Ctor) {
         playAudioCue('error');
+        setStatus('error');
         setToast({
           kind: 'unsupported',
           title: copy.unsupportedTitle,
@@ -1097,43 +1228,48 @@ export function useSpeechToText({
 
       userStoppedRef.current = false;
       fallbackAttemptedRef.current = false;
-
-      // Launch SpeechRecognition synchronously inside the user gesture with exclusive
-      // hardware microphone access (no competing getUserMedia stream) for maximum mobile PWA clarity.
       launchRecognizer(speechLang, currentInputText, false);
     },
-    [copy, launchRecognizer, speechLang]
+    [copy, isListening, launchRecognizer, speechLang, status]
   );
 
   const toggleListening = useCallback(
     (currentInputText = '') => {
-      if (isListening) {
+      if (isListening || status === 'initializing') {
         playAudioCue('stop');
         stopListening();
       } else {
         startListening(currentInputText);
       }
     },
-    [isListening, startListening, stopListening]
+    [isListening, startListening, status, stopListening]
   );
 
   return {
     isSupported,
     isStandalonePwa,
+    status,
     isListening,
     isTranscribing,
     voiceLevel,
     interimTranscript,
+    lowConfidenceWarning,
+    selectedLanguage,
+    setSelectedLanguage,
     speechLang: activeLocale,
     speechLangLabel,
-    listeningTitle: isTranscribing
-      ? copy.transcribingTitle
-      : copy.listeningTitle,
+    listeningTitle:
+      status === 'initializing'
+        ? 'Starting microphone…'
+        : isTranscribing
+          ? copy.transcribingTitle
+          : copy.listeningTitle,
     listeningHint: copy.listeningHint,
     toast,
     clearToast,
     startListening,
     stopListening,
+    cancelListening,
     toggleListening
   };
 }

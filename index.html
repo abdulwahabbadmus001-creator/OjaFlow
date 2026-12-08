@@ -18,8 +18,8 @@
   <meta name="twitter:title" content="OjaFlow — Business records, all in one place" />
   <meta name="twitter:description" content="A simpler way for Nigerian traders to keep everyday business records together." />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/ojaflow-of.svg?v=2" type="image/svg+xml" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/ojaflow-of.svg?v=2" />
+  <link rel="icon" href="/ojaflow-of.svg?v=3" type="image/svg+xml" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/ojaflow-of.svg?v=3" />
   <title>OjaFlow — Business records, all in one place</title>
   <script>
     (function () {
@@ -70,13 +70,13 @@
   <style>
     :root {
       color-scheme: light;
-      --shell-bg: #f8f6f0;
+      --shell-bg: #ffffff;
       --shell-surface: #ffffff;
       --shell-ink: #18211d;
       --shell-muted: #5c6660;
-      --shell-border: rgba(170, 124, 17, 0.18);
+      --shell-border: rgba(15, 118, 87, 0.18);
       --shell-shimmer: rgba(15, 118, 87, 0.08);
-      --shell-gold: #b8860b;
+      --shell-accent: #0f7657;
     }
 
     :root[data-theme="dark"] {
@@ -85,9 +85,9 @@
       --shell-surface: #111916;
       --shell-ink: #fffdf7;
       --shell-muted: #96a099;
-      --shell-border: rgba(212, 175, 55, 0.16);
-      --shell-shimmer: rgba(212, 175, 55, 0.09);
-      --shell-gold: #d4af37;
+      --shell-border: rgba(15, 118, 87, 0.16);
+      --shell-shimmer: rgba(15, 118, 87, 0.09);
+      --shell-accent: #0f7657;
     }
 
     html,
@@ -135,20 +135,12 @@
     }
 
     .instant-monogram {
-      position: relative;
       width: 39px;
       height: 39px;
       border-radius: 12px;
-      background: linear-gradient(145deg, rgba(212, 175, 55, 0.14), rgba(170, 124, 17, 0.04));
-      border: 1px solid rgba(212, 175, 55, 0.34);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-family: Georgia, serif;
-      font-weight: 700;
-      color: var(--shell-gold);
-      font-size: 1.05rem;
-      letter-spacing: -0.04em;
+      display: block;
+      object-fit: contain;
+      flex: 0 0 39px;
     }
 
     .instant-brand-copy {
@@ -199,7 +191,7 @@
       height: 12px;
       border-radius: 50%;
       border: 2px solid var(--shell-border);
-      border-top-color: var(--shell-gold);
+      border-top-color: var(--shell-accent);
       animation: instantSpin 0.75s linear infinite;
     }
 
@@ -264,7 +256,7 @@
       <header class="instant-topbar">
         <div class="instant-topbar-inner">
           <div class="instant-brand">
-            <span class="instant-monogram" aria-hidden="true">OF</span>
+            <img src="/ojaflow-of.svg?v=3" alt="" aria-hidden="true" width="39" height="39" class="instant-monogram" />
             <span class="instant-brand-copy">
               <strong>OjaFlow</strong>
               <small>Business Command Centre</small>

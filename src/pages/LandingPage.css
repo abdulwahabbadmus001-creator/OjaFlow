@@ -69,7 +69,7 @@
 .landing-preview-body { min-height: 315px; display: grid; grid-template-columns: 132px minmax(0,1fr); }
 .landing-preview-sidebar { padding: 13px 8px; border-right: 1px solid #edf0ed; background: #fbfcfb; }
 .landing-preview-brand { display: flex; align-items: center; gap: 7px; padding: 0 5px 16px; color: #24352b; font-size: .68rem; }
-.landing-preview-brand span { width: 21px; height: 21px; border-radius: 6px; display: grid; place-items: center; background: #075b40; color: white; font-size: .55rem; font-weight: 800; }
+.landing-preview-brand img { width: 21px; height: 21px; border-radius: 6px; display: block; object-fit: contain; flex: 0 0 auto; }
 .landing-preview-nav { min-height: 30px; padding: 0 8px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; border-radius: 5px; color: #748078; font-size: .61rem; }
 .landing-preview-nav.active { background: #eaf3ed; color: #075b40; font-weight: 700; }
 .landing-preview-shop { margin: 16px 4px 0; padding: 9px 7px; border-top: 1px solid #e9eeea; display: grid; gap: 4px; }
@@ -317,7 +317,7 @@
   --landing-muted: #9fb0a6;
   --landing-green: #22a06b;
   --landing-green-dark: #0f7657;
-  --landing-line: rgba(212, 175, 55, 0.18);
+  --landing-line: rgba(15, 118, 87, 0.18);
   --landing-soft: #0c1712;
   --landing-white: #111f19;
   color: var(--landing-ink);

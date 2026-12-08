@@ -1,11 +1,20 @@
 import type {
+  AccessAuditEvent,
   AdminAccount,
   AdminOverviewStats,
   AdminTicketRow,
   AdminUserRow,
+  AiParsedRecordDraft,
+  AiProductRecognitionDraft,
+  AiRecordCategory,
+  AuditorAccessGrant,
+  AuditorScopeType,
+  AuditorWorkspacePayload,
   BusinessProfile,
+  BusinessStore,
   LanguagePreference,
   StoreData,
+  StoreMember,
   SupportTicketItem,
   SystemBroadcastItem,
   UserNotificationItem,
@@ -69,17 +78,44 @@ export function rememberSessionToken(value?: string) {
 }
 
 export function getSessionToken(): string {
-  if (!sessionToken) {
-    sessionToken = readPersistedValue(SESSION_TOKEN_KEY);
+  const persisted = readPersistedValue(SESSION_TOKEN_KEY);
+  if (persisted && persisted !== sessionToken) {
+    sessionToken = persisted;
   }
   return sessionToken;
 }
 
 export function getCsrfToken(): string {
-  if (!csrfToken) {
-    csrfToken = readPersistedValue(CSRF_KEY);
+  const persisted = readPersistedValue(CSRF_KEY);
+  if (persisted && persisted !== csrfToken) {
+    csrfToken = persisted;
   }
   return csrfToken;
+}
+
+export function syncTokensFromStorage(): void {
+  sessionToken = readPersistedValue(SESSION_TOKEN_KEY);
+  csrfToken = readPersistedValue(CSRF_KEY);
+}
+
+function getAdminCsrfToken(): string {
+  if (typeof window !== 'undefined') {
+    const stored = sessionStorage.getItem(ADMIN_CSRF_KEY) || '';
+    if (stored && stored !== adminCsrfToken) {
+      adminCsrfToken = stored;
+    }
+  }
+  return adminCsrfToken;
+}
+
+function getAdminSessionToken(): string {
+  if (typeof window !== 'undefined') {
+    const stored = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    if (stored && stored !== adminSessionToken) {
+      adminSessionToken = stored;
+    }
+  }
+  return adminSessionToken;
 }
 
 function rememberAdminCsrf(value?: string) {
@@ -129,30 +165,141 @@ export class ApiError extends Error {
   }
 }
 
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const PUBLIC_USER_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/recovery/',
+  '/auth/forgot/'
+];
+
+export function requiresUserCsrf(
+  path: string,
+  method?: string,
+  explicitCsrf = false
+): boolean {
+  if (path.startsWith('/admin')) return false;
+  if (explicitCsrf) return true;
+  const normalizedMethod = (method || 'GET').toUpperCase();
+  if (SAFE_HTTP_METHODS.has(normalizedMethod)) return false;
+  if (
+    PUBLIC_USER_AUTH_PATHS.some(
+      prefix => path === prefix || path.startsWith(prefix)
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isCsrfMismatchError(status: number, message: string): boolean {
+  return status === 403 && /security token mismatch/i.test(message);
+}
+
+let inflightCsrfRefresh: Promise<{
+  csrfToken: string;
+  expired: boolean;
+}> | null = null;
+
+async function refreshUserCsrfToken(): Promise<{
+  csrfToken: string;
+  expired: boolean;
+}> {
+  if (inflightCsrfRefresh) {
+    return inflightCsrfRefresh;
+  }
+
+  inflightCsrfRefresh = (async () => {
+    const headers = new Headers();
+    const activeSessionToken = getSessionToken();
+    if (activeSessionToken) {
+      headers.set('Authorization', `Bearer ${activeSessionToken}`);
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/session`, {
+        method: 'GET',
+        headers,
+        credentials: 'include'
+      });
+
+      if (res.status === 401) {
+        return { csrfToken: '', expired: true };
+      }
+      if (!res.ok) {
+        return { csrfToken: '', expired: false };
+      }
+
+      const data = await res.json().catch(() => ({}));
+      const nextCsrf =
+        typeof data.csrfToken === 'string' ? data.csrfToken : '';
+      if (nextCsrf) {
+        rememberCsrf(nextCsrf);
+      }
+      if (typeof data.accessToken === 'string' && data.accessToken) {
+        rememberSessionToken(data.accessToken);
+      }
+      return { csrfToken: nextCsrf, expired: false };
+    } catch {
+      return { csrfToken: '', expired: false };
+    } finally {
+      inflightCsrfRefresh = null;
+    }
+  })();
+
+  return inflightCsrfRefresh;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  csrf = false
+  csrf = false,
+  _hasRetriedCsrf = false
 ): Promise<T> {
   const headers = new Headers(options.headers || {});
   const isAdminPath = path.startsWith('/admin');
+  const needsCsrf = requiresUserCsrf(path, options.method, csrf);
 
-  if (options.body && !headers.has('Content-Type')) {
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
   const activeSessionToken = getSessionToken();
-  const activeCsrfToken = getCsrfToken();
+  let activeCsrfToken = getCsrfToken();
+
+  if (needsCsrf && !activeCsrfToken && !_hasRetriedCsrf) {
+    const refreshed = await refreshUserCsrfToken();
+    if (refreshed.expired) {
+      throw new ApiError(
+        'Your session has expired. Please log in again.',
+        401
+      );
+    }
+    if (refreshed.csrfToken) {
+      activeCsrfToken = refreshed.csrfToken;
+    }
+  }
 
   if (isAdminPath) {
-    if (adminSessionToken && !headers.has('X-Admin-Authorization')) {
-      headers.set('X-Admin-Authorization', `Bearer ${adminSessionToken}`);
+    const activeAdminToken = getAdminSessionToken();
+    if (activeAdminToken && !headers.has('X-Admin-Authorization')) {
+      headers.set('X-Admin-Authorization', `Bearer ${activeAdminToken}`);
+    }
+    const normalizedMethod = (options.method || 'GET').toUpperCase();
+    const activeAdminCsrf = getAdminCsrfToken();
+    if (
+      !SAFE_HTTP_METHODS.has(normalizedMethod) &&
+      path !== '/admin/login' &&
+      activeAdminCsrf &&
+      !headers.has('X-Admin-CSRF-Token')
+    ) {
+      headers.set('X-Admin-CSRF-Token', activeAdminCsrf);
     }
   } else if (activeSessionToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${activeSessionToken}`);
   }
 
-  if (csrf && activeCsrfToken) {
+  if (needsCsrf && activeCsrfToken) {
     headers.set('X-CSRF-Token', activeCsrfToken);
   }
 
@@ -183,6 +330,27 @@ async function request<T>(
       message = String(data.detail[0].msg).replace(/^Value error,\s*/i, '');
     } else if (typeof data.error === 'string') {
       message = data.error;
+    } else if (data.error && typeof data.error.message === 'string') {
+      message = data.error.message;
+    }
+
+    // Safe single-retry recovery ONLY when FastAPI's current_auth_csrf rejected the
+    // request before route execution due to a stale/missing CSRF token.
+    if (
+      needsCsrf &&
+      !_hasRetriedCsrf &&
+      isCsrfMismatchError(response.status, message)
+    ) {
+      const refreshed = await refreshUserCsrfToken();
+      if (refreshed.expired) {
+        throw new ApiError(
+          'Your session has expired. Please log in again.',
+          401
+        );
+      }
+      if (refreshed.csrfToken && refreshed.csrfToken !== activeCsrfToken) {
+        return request<T>(path, options, csrf, true);
+      }
     }
 
     throw new ApiError(message, response.status);
@@ -433,7 +601,7 @@ export const api = {
     currentPin: string,
     newPin: string
   ) =>
-    request<{ ok: boolean; csrfToken?: string }>(
+    request<{ ok: boolean; csrfToken?: string; accessToken?: string }>(
       '/account/change-password',
       {
         method: 'POST',
@@ -475,6 +643,87 @@ export const api = {
       version: number;
       updatedAt?: string;
     }>('/store'),
+
+  uploadProductImage: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{
+      imageId: string;
+      imageUrl: string;
+      contentType: string;
+      sizeBytes: number;
+    }>(
+      '/media/products',
+      {
+        method: 'POST',
+        body: form
+      },
+      true
+    );
+  },
+
+  deleteProductImage: (imageUrl: string) => {
+    const prefix = '/api/media/products/';
+    if (!imageUrl.startsWith(prefix)) {
+      return Promise.resolve({ ok: true });
+    }
+    const remainder = imageUrl.slice(prefix.length);
+    return request<{ ok: boolean }>(
+      `/media/products/${remainder}`,
+      {
+        method: 'DELETE'
+      },
+      true
+    );
+  },
+
+  uploadBusinessLogo: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{
+      imageId: string;
+      imageUrl: string;
+      logoUrl: string;
+      contentType: string;
+      sizeBytes: number;
+    }>(
+      '/media/business-logo',
+      {
+        method: 'POST',
+        body: form
+      },
+      true
+    );
+  },
+
+  deleteBusinessLogo: (logoUrl: string) => {
+    const prefix = '/api/media/business-logo/';
+    if (!logoUrl.startsWith(prefix)) {
+      return Promise.resolve({ ok: true });
+    }
+    const remainder = logoUrl.slice(prefix.length);
+    return request<{ ok: boolean }>(
+      `/media/business-logo/${remainder}`,
+      {
+        method: 'DELETE'
+      },
+      true
+    );
+  },
+
+  markGettingStartedSeen: () =>
+    request<{
+      ok: boolean;
+      gettingStartedSeenAt: string | null;
+      profile: UserProfile;
+    }>(
+      '/account/getting-started/seen',
+      {
+        method: 'POST',
+        body: '{}'
+      },
+      true
+    ),
 
   saveStore: (
     data: StoreData,
@@ -739,5 +988,199 @@ export const api = {
           : undefined,
         body: JSON.stringify(payload)
       }
-    )
+    ),
+
+  parseAiRecord: (payload: {
+    category: AiRecordCategory;
+    text: string;
+    preferredLanguage?: LanguagePreference;
+    productNames?: string[];
+    customerNames?: string[];
+    debtNames?: string[];
+  }) =>
+    request<AiParsedRecordDraft>(
+      '/ai/parse-record',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  recognizeProductPhoto: (file: File, existingProducts: string[] = []) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('existingProducts', JSON.stringify(existingProducts.slice(0, 80)));
+    return request<AiProductRecognitionDraft>(
+      '/ai/recognize-product',
+      {
+        method: 'POST',
+        body: form
+      },
+      true
+    );
+  },
+
+  explainTaxRule: (payload: {
+    ruleId: string;
+    question: string;
+    preferredLanguage?: LanguagePreference;
+  }) =>
+    request<{
+      ruleId: string;
+      ruleVersion: string;
+      explanation: string;
+      sourceUrl: string;
+      disclaimer: string;
+    }>(
+      '/tax/explain',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  listStores: () =>
+    request<{ stores: BusinessStore[]; defaultStoreId: string }>('/stores'),
+
+  createStore: (payload: {
+    name: string;
+    code?: string;
+    address?: string;
+    phone?: string;
+  }) =>
+    request<{ store: BusinessStore }>(
+      '/stores',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  updateStore: (
+    storeId: string,
+    payload: {
+      name?: string;
+      address?: string;
+      phone?: string;
+      isActive?: boolean;
+    }
+  ) =>
+    request<{ store: BusinessStore }>(
+      `/stores/${encodeURIComponent(storeId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  getStoreScopedData: (storeId: string) =>
+    request<{ store: BusinessStore; data: StoreData; version: number }>(
+      `/stores/${encodeURIComponent(storeId)}/data`
+    ),
+
+  listStoreMembers: (storeId: string) =>
+    request<{ members: StoreMember[] }>(
+      `/stores/${encodeURIComponent(storeId)}/members`
+    ),
+
+  addStoreMember: (
+    storeId: string,
+    payload: { identifier: string; permissions?: Record<string, boolean> }
+  ) =>
+    request<{ member: StoreMember }>(
+      `/stores/${encodeURIComponent(storeId)}/members`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  revokeStoreMember: (storeId: string, memberId: string) =>
+    request<{ ok: boolean }>(
+      `/stores/${encodeURIComponent(storeId)}/members/${encodeURIComponent(memberId)}`,
+      { method: 'DELETE' },
+      true
+    ),
+
+  listAuditorGrants: () =>
+    request<{ grants: AuditorAccessGrant[] }>('/auditors/grants'),
+
+  inviteAuditor: (payload: {
+    identifier: string;
+    scopeType: AuditorScopeType;
+    storeIds: string[];
+    allowExports: boolean;
+  }) =>
+    request<{ grant: AuditorAccessGrant }>(
+      '/auditors/grants',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  updateAuditorGrant: (
+    grantId: string,
+    payload: {
+      scopeType?: AuditorScopeType;
+      storeIds?: string[];
+      allowExports?: boolean;
+    }
+  ) =>
+    request<{ grant: AuditorAccessGrant }>(
+      `/auditors/grants/${encodeURIComponent(grantId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      },
+      true
+    ),
+
+  revokeAuditorGrant: (grantId: string) =>
+    request<{ ok: boolean }>(
+      `/auditors/grants/${encodeURIComponent(grantId)}/revoke`,
+      { method: 'POST', body: '{}' },
+      true
+    ),
+
+  listAuditorAuditLog: () =>
+    request<{ events: AccessAuditEvent[] }>('/auditors/audit-log'),
+
+  listMyAuditorEngagements: () =>
+    request<{ engagements: AuditorAccessGrant[] }>('/auditors/my-access'),
+
+  acceptAuditorInvitation: (grantId: string) =>
+    request<{ ok: boolean }>(
+      `/auditors/my-access/${encodeURIComponent(grantId)}/accept`,
+      { method: 'POST', body: '{}' },
+      true
+    ),
+
+  declineAuditorInvitation: (grantId: string) =>
+    request<{ ok: boolean }>(
+      `/auditors/my-access/${encodeURIComponent(grantId)}/decline`,
+      { method: 'POST', body: '{}' },
+      true
+    ),
+
+  readAuditorWorkspace: (grantId: string, storeId?: string) => {
+    const qs = storeId && storeId !== 'all' ? `?storeId=${encodeURIComponent(storeId)}` : '';
+    return request<AuditorWorkspacePayload>(
+      `/auditors/workspace/${encodeURIComponent(grantId)}${qs}`
+    );
+  },
+
+  exportAuditorWorkspaceJson: (grantId: string, storeId?: string) => {
+    const qs = new URLSearchParams({ format: 'json' });
+    if (storeId && storeId !== 'all') qs.set('storeId', storeId);
+    return request<Record<string, unknown>>(
+      `/auditors/workspace/${encodeURIComponent(grantId)}/export?${qs.toString()}`
+    );
+  }
 };

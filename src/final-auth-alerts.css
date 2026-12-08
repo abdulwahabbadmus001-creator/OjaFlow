@@ -33,13 +33,11 @@
 
     background:
         linear-gradient(135deg,
-            #f1d978,
-            #d4af37);
+            #0f7657,
+            #0f7657);
 
     box-shadow:
-        0 12px 30px rgba(212,
-            175,
-            55,
+        0 12px 30px rgba(15, 118, 87,
             0.2);
 }
 
@@ -51,17 +49,13 @@
     padding: 18px;
 
     border:
-        1px solid rgba(212,
-            175,
-            55,
+        1px solid rgba(15, 118, 87,
             0.3);
 
     border-radius: 17px;
 
     background:
-        rgba(212,
-            175,
-            55,
+        rgba(15, 118, 87,
             0.07);
 }
 
@@ -208,7 +202,7 @@
 
     border-radius: 13px;
 
-    color: #f5b94e;
+    color: #0f7657;
 
     background:
         rgba(217,
@@ -299,7 +293,7 @@
 }
 
 :root[data-theme="dark"] .low-stock-live-alert>button {
-    color: #ffd389;
+    color: #d1fae5;
     background: rgba(217, 119, 6, 0.12);
 }
 
@@ -763,7 +757,7 @@
   gap: 18px;
   padding: 28px;
   border-radius: 22px;
-  border: 1px solid rgba(212, 175, 55, 0.28);
+  border: 1px solid rgba(15, 118, 87, 0.28);
   background: var(--panel, #0d1b15);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
 }
@@ -783,8 +777,8 @@
   display: grid;
   place-items: center;
   border-radius: 14px;
-  background: rgba(212, 175, 55, 0.16);
-  color: #f1d978;
+  background: rgba(15, 118, 87, 0.16);
+  color: #0f7657;
 }
 
 .admin-console-shell {
@@ -818,8 +812,8 @@
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(212, 175, 55, 0.16);
-  color: #f1d978;
+  background: rgba(15, 118, 87, 0.16);
+  color: #0f7657;
   font-size: 0.72rem;
   font-weight: 800;
 }
@@ -876,9 +870,9 @@
 }
 
 .admin-tabs button.active {
-  background: rgba(212, 175, 55, 0.18);
-  border-color: rgba(212, 175, 55, 0.55);
-  color: #f1d978;
+  background: rgba(15, 118, 87, 0.18);
+  border-color: rgba(15, 118, 87, 0.55);
+  color: #0f7657;
 }
 
 .admin-toolbar {
@@ -989,7 +983,7 @@
   margin: 14px clamp(16px, 3vw, 34px) 0;
   padding: 12px 15px;
   border-radius: 15px;
-  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  border: 1.5px solid rgba(15, 118, 87, 0.45);
   background: linear-gradient(135deg, #064e3b, #065f46);
   color: #ecfdf5;
   display: flex;
@@ -1002,8 +996,8 @@
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: rgba(212, 175, 55, 0.18);
-  color: #facc15;
+  background: rgba(15, 118, 87, 0.18);
+  color: #0f7657;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -1040,7 +1034,7 @@
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid rgba(250, 204, 21, 0.5);
-  background: #d4af37;
+  background: #0f7657;
   color: #042f24;
   font-size: 0.74rem;
   font-weight: 850;
